@@ -5890,6 +5890,12 @@ def 讀取產業鏈註記():
     return pd.read_csv(f, dtype=str) if f.exists() else pd.DataFrame(columns=["chain", "code", "等級", "依據", "更新日"])
 
 
+def 讀取產業鏈驗證點():
+    """data/chain_checkpoints.csv（chain, code, 關鍵數字, 驗證點, 更新日）：每檔最該看的一個數字和「下一個驗證點」，手動維護。"""
+    f = 資料夾 / "chain_checkpoints.csv"
+    return pd.read_csv(f, dtype=str).fillna("") if f.exists() else pd.DataFrame(columns=["chain", "code", "關鍵數字", "驗證點", "更新日"])
+
+
 def 產業鏈位置(代號, 名稱表=None):
     """回傳一段文字：這檔在哪條產業鏈的哪一段、同組有誰、上下游是哪些環節。名稱表＝{代號: 名稱}。"""
     t = 讀取產業鏈()
@@ -5905,6 +5911,11 @@ def 產業鏈位置(代號, 名稱表=None):
         註 = 讀取產業鏈註記()
         註 = 註[(註["chain"] == r["chain"]) & (註["code"] == str(代號))]
         等級句 = f"；受惠等級：{註.iloc[0]['等級']}（{註.iloc[0]['依據']}，{註.iloc[0]['更新日']} 整理）" if len(註) else ""
+        驗 = 讀取產業鏈驗證點()
+        驗 = 驗[(驗["chain"] == r["chain"]) & (驗["code"] == str(代號))]
+        if len(驗):
+            等級句 += (f"；關鍵數字：{驗.iloc[0]['關鍵數字']}" if 驗.iloc[0]["關鍵數字"] else "") \
+                + (f"；下一個驗證點：{驗.iloc[0]['驗證點']}" if 驗.iloc[0]["驗證點"] else "")
         if r["chain"] in 部位鏈:
             行.append(f"{r['chain']} 供應鏈：{r['stage'][3:]}／{r['group']}"
                      + (f"；同組：{'、'.join(名(c) for c in 同)}" if len(同) else "")
@@ -6187,6 +6198,8 @@ def 產業鏈族群表(今日, 評分=None, 鏈="人形機器人", 報告們=Non
         return pd.DataFrame()
     註 = 讀取產業鏈註記()
     註 = 註[註["chain"] == 鏈].drop_duplicates("code").set_index("code")
+    驗 = 讀取產業鏈驗證點()
+    驗 = 驗[驗["chain"] == 鏈].drop_duplicates("code").set_index("code")
     今 = 今日.drop_duplicates("代號").set_index("代號")
     帶 = glance.讀本益比位階()
     try:   # 合約負債（預收款）：只用最近兩季內的資料，太舊的當沒有
@@ -6236,8 +6249,13 @@ def 產業鏈族群表(今日, 評分=None, 鏈="人形機器人", 報告們=Non
                    "目標價中位數": 共["中位數"] if 共 else np.nan,
                    "目標價空間%": 共.get("中位數空間%", np.nan) if 共 else np.nan,
                    "法人5日買超": g("法人5日買超"),
+                   "關鍵數字": 驗.loc[c, "關鍵數字"] if c in 驗.index else "",
+                   "下一個驗證點": 驗.loc[c, "驗證點"] if c in 驗.index else "",
                    "依據": 註.loc[c, "依據"] if c in 註.index else ""})
-    return pd.DataFrame(列們)
+    表 = pd.DataFrame(列們)
+    if len(表) and not 表["下一個驗證點"].ne("").any():
+        表 = 表.drop(columns=["關鍵數字", "下一個驗證點"])   # 這條鏈還沒整理驗證點就不顯示空欄
+    return 表
 
 
 def 產業鏈指數(指標, 加權, 鏈="人形機器人", 分組="等級", 起=None):

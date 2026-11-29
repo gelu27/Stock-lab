@@ -705,12 +705,15 @@ def 抓集保():
     日期 = str(t["date"].iloc[0])
     樞 = t.pivot_table(index="code", columns="level", values="pct", aggfunc="sum").fillna(0)
     人 = t.pivot_table(index="code", columns="level", values="people", aggfunc="sum").fillna(0)
+    股 = t.pivot_table(index="code", columns="level", values="shares", aggfunc="sum").fillna(0)
     結果 = pd.DataFrame({
         "big1000": 樞.get(15, 0),
         "big400": 樞[[c for c in (12, 13, 14, 15) if c in 樞]].sum(axis=1),
         "retail": 樞[[c for c in range(1, 9) if c in 樞]].sum(axis=1),   # 50 張以下
         "holders": 人.get(17, 0),
         "big1000_people": 人.get(15, 0),
+        # 集保總股數（分級 17 合計）：兩週不同＝增資、減資或可轉債轉換，大戶增持榜要排除（比例變動不是真的買賣）
+        "shares": 股.get(17, 0),
     }).round(2).reset_index()
     (資料夾 / "tdcc").mkdir(exist_ok=True)
     存壓縮檔(結果, 資料夾 / "tdcc" / f"{日期}.csv.gz")

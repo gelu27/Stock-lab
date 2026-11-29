@@ -46,6 +46,7 @@ import lab1120
 import lab1126
 import lab1126m
 import lab1129
+import lab1129b
 
 @st.cache_resource
 def _模組時間():
@@ -96,6 +97,8 @@ if _已改(lab1126m):
     importlib.reload(lab1126m)  # 11/23 網紅建議：流動性氣氛區塊
 if _已改(lab1120):
     importlib.reload(lab1120)  # 11/20 補強（台指 VIX、四象限、ODM 存貨等）
+if _已改(lab1129b):
+    importlib.reload(lab1129b)  # 11/29 集保大戶增持榜＋上榜後追蹤
 if _已改(lab1129):
     importlib.reload(lab1129)  # 11/27 網紅摘要建議（換手防守價、紅吞黑、資安蹺蹺板、事件日曆）
 if _已改(lab1126):

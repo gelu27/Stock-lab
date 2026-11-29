@@ -451,6 +451,8 @@ def 產業鏈區():
         欄["目標價中位數"] = st.column_config.NumberColumn(format="%,.0f")
         欄["目標價空間%"] = st.column_config.NumberColumn(format="%+.1f", help="目標價中位數比現價高幾 %")
         欄["依據"] = st.column_config.TextColumn(width="large")
+        欄["關鍵數字"] = st.column_config.TextColumn(width="medium", help="這檔題材最該盯的一個數字（法說、財報或券商估）")
+        欄["下一個驗證點"] = st.column_config.TextColumn(width="large", help="接下來要看到什麼，才算題材真的變成營收或獲利")
         表格(顯表.style.map(lambda v: f"color:{漲跌色(v)}", subset=[c for c in ("漲跌幅", "20日漲幅", "較昨日") if c in 顯表]), hide_index=True, width="stretch",
              column_config=欄, height=min(38 + 35 * len(顯表), 620), key=f"產業鏈表{鏈}")
     if len(熱):
@@ -1112,6 +1114,7 @@ def 盤勢1122區(每日, 洗):
                    "只有 35% 的日子贏；連買 ≥ 10 天輸 3.1 個百分點，60 日也輸。平常日子連買 ≥ 10 天反而小贏 +1.0%。"
                    "原因多半是大跌時外資買的是抗跌股，反彈時漲得比較少。「大戶增加 N 人」＝千張大戶人數與 400 張以上持股比例同一週都增加，"
                    "集保資料網站只存最近幾週，沒辦法回測。只是參考，不是買賣訊號。")
+    大戶增持區()
     with st.expander("📏 跌破年線之後：多久站回？站回前還會再跌多少？（2002 年起）"):
         事, 今 = engine.跌破年線統計(長期加權K(_版本))
         if 今.get("年線"):
@@ -3715,6 +3718,48 @@ def 氣氛區():
             表格(洗, hide_index=True, width="stretch")
             st.caption("排名：離一年高點跌最深＋近 5 日融資減最多，總分越低越前面。原說法的第三項「融資維持率」網站沒有個股資料，用融資減幅替代；"
                        "還沒有做歷史回測，只是條列，不是推薦。")
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def 大戶增持資料(版本鍵):
+    import lab1129b
+    集 = engine.集保週表(12)
+    if not len(集):
+        return None
+    價 = engine._讀每日檔("prices", 起日=pd.Timestamp(集["date"].min()) - pd.Timedelta(days=14))
+    if 價 is None or 價.empty:
+        return None
+    return {層: (lab1129b.增持榜(集, 價, 層), lab1129b.增持榜追蹤(集, 價, 層)) for 層 in ("big1000", "big400")}
+
+
+def 大戶增持區():
+    """每週集保大戶持股增加榜（千張藍榜、400 張紅榜）＋兩層同步、當週已漲多少、上榜後追蹤（2026-11-29 圖卡查核）。"""
+    import lab1129b
+    with st.expander("🐳 本週大戶持股增加榜：千張以上／400 張以上 TOP 10（附上榜後追蹤）"):
+        d = 大戶增持資料(_版本)
+        if not d:
+            st.caption("集保資料不足兩週，暫時算不出來。")
+            return
+        層 = st.segmented_control("大戶門檻", ["big1000", "big400"], default="big1000", key="大戶增持層",
+                                 format_func=lambda k: lab1129b.層名[k]) or "big1000"
+        榜, 追 = d[層]
+        if len(榜):
+            st.markdown(f"**{榜.attrs['上週']:%m/%d} → {榜.attrs['週']:%m/%d}，{lab1129b.層名[層]}持股比例增加最多**")
+            表格(榜.style.map(lambda v: f"color:{漲跌色(v)}", subset=["當週漲幅%", "當週超額%"]), hide_index=True, width="stretch",
+                 column_config={"收盤": st.column_config.NumberColumn(format="%.2f"),
+                                "增加": st.column_config.NumberColumn("增加(百分點)", format="%+.2f"),
+                                "另一層增加": st.column_config.NumberColumn(format="%+.2f", help="千張榜看 400 張以上、400 張榜看千張以上的同週變化"),
+                                "當週漲幅%": st.column_config.NumberColumn(format="%+.1f", help="上週集保日收盤到本週集保日收盤"),
+                                "當週超額%": st.column_config.NumberColumn(format="%+.1f", help="當週漲幅減同期全部符合條件股票平均")})
+        if len(追):
+            st.markdown("**上榜後追蹤**（集保日後第一個交易日開盤買，扣掉同週全部符合條件股票的平均）：" + lab1129b.追蹤摘要(追))
+            表格(追, hide_index=True, width="stretch")
+        st.caption("篩選與常見圖卡相同：上市櫃普通股、集保日前 5 日日均量 ≥ 500 張、排除創新板；千張＝集保第 15 級，400 張＝第 12～15 級。"
+                   "11/29 起每週也存集保總股數，總股數變動（增資、減資、可轉債轉換）的股票從下一週起自動排除，比例變動不是真的買賣。"
+                   "查核（2026-10-30～11-20 共 4 週）：TOP10 之後 5 日平均輸全體 2.4 個百分點（千張）／1.6 個百分點（400 張），只有 1～2 週贏；"
+                   "大戶增加跟「當週已經漲」明顯同向（等級相關約 0.2～0.3），上榜時常已漲一段。"
+                   "「只有千張增、400 張沒增」多半是大戶之間換手（400～1000 張的人變成千張），不是新資金。"
+                   "網站只存到 2026-10 起的集保週資料，週數太少不能下結論，追蹤表每週會自己變長。只是參考，不是買賣訊號。")
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
