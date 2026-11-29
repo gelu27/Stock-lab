@@ -433,6 +433,88 @@ def 費半回撤(長, 門檻=-20.0, 重置=-5.0, 往後=(20, 60)):
             "起": s.index[0]}
 
 
+# ---------- 美股重點 11/27 查核：費半大漲後台股、ADR 溢價位階 ----------
+def _台股之後(K, 美日, n):
+    """美股 美日 收盤後第一個台股交易日起算 n 天的加權報酬%（以美日之前最後一個台股收盤為基準）。"""
+    i = K.index.searchsorted(美日, side="right")
+    if i == 0 or i + n - 1 >= len(K):
+        return np.nan
+    return float((K.iloc[i + n - 1] / K.iloc[i - 1] - 1) * 100)
+
+
+def _彙總(K, 日們, 名稱, 天數=(1, 5, 20)):
+    列 = {"條件": 名稱, "次數": 0}
+    for n in 天數:
+        v = pd.Series([_台股之後(K, d, n) for d in 日們], dtype=float).dropna()
+        列["次數"] = max(列["次數"], len(v))
+        列[f"台股{n}日平均%"] = round(float(v.mean()), 2) if len(v) else np.nan
+        列[f"台股{n}日上漲率%"] = round(float((v > 0).mean() * 100)) if len(v) else np.nan
+    return 列
+
+
+def 費半大漲統計(長, K, 單日門檻=4.5, 單週門檻=9.0, 跌勢門檻=-10.0, 起="2000-01-01"):
+    """最新一天費半單日漲 ≥ 單日門檻%，或一週（跟 7 天前收盤比）漲 ≥ 單週門檻% 時，統計歷史上同樣情況之後台股 1／5／20 日表現。
+    長＝讀取費半長線()；K＝加權日 K（date, close；最好先用 engine.讀取長期指數 接上 2000 年以來）。
+    「跌勢中」＝費半仍比 60 日高點低 跌勢門檻% 以上。一週漲幅訊號 5 個交易日內只算第一次，避免同一波重複計算。
+    沒有觸發就回傳 None。"""
+    if 長 is None or "^SOX" not in 長 or K is None or len(K) < 300:
+        return None
+    s = 長["^SOX"].dropna()
+    if len(s) < 300:
+        return None
+    K = K.sort_values("date").drop_duplicates("date").set_index("date")["close"]
+    日 = s.pct_change() * 100
+    前週 = s.reindex(s.index - pd.Timedelta(days=7), method="ffill").to_numpy()
+    週 = (s / pd.Series(前週, index=s.index) - 1) * 100  # 跟 7 天前（上週同一天或之前最後一個收盤）比，假日週也對得上
+    撤 = (s / s.rolling(60, min_periods=20).max() - 1) * 100
+    最新日 = s.index[-1]
+    結果 = {"日期": 最新日, "單日%": float(日.iloc[-1]), "一週%": float(週.iloc[-1]), "距60日高%": float(撤.iloc[-1]),
+          "單日觸發": bool(日.iloc[-1] >= 單日門檻), "單週觸發": bool(週.iloc[-1] >= 單週門檻), "列們": []}
+    if not (結果["單日觸發"] or 結果["單週觸發"]):
+        return None
+    歷 = s.index[(s.index >= pd.Timestamp(起)) & (s.index < 最新日)]
+    結果["列們"].append(_彙總(K, 歷, "全部日子（基準）"))
+    if 結果["單日觸發"]:
+        d = 日.reindex(歷)
+        結果["列們"].append(_彙總(K, d[d >= 單日門檻].index, f"費半單日 ≥ +{單日門檻:g}%"))
+        跌 = d[(d >= 單日門檻) & (撤.reindex(歷) <= 跌勢門檻)].index
+        結果["列們"].append(_彙總(K, 跌, f"費半單日 ≥ +{單日門檻:g}% 且仍在跌勢中"))
+    if 結果["單週觸發"]:
+        w = 週.reindex(歷)
+        候 = w[w >= 單週門檻].index
+        取, 上次 = [], None
+        for d in 候:
+            if 上次 is None or s.index.get_loc(d) - s.index.get_loc(上次) > 5:
+                取.append(d)
+            上次 = d
+        結果["列們"].append(_彙總(K, 取, f"費半一週 ≥ +{單週門檻:g}%"))
+        跌 = [d for d in 取 if 撤.get(d, 0) <= 跌勢門檻]
+        列 = _彙總(K, 跌, f"費半一週 ≥ +{單週門檻:g}% 且仍在跌勢中")
+        # 反彈後 60 日內費半是否再跌破反彈前 20 日低點
+        破 = []
+        for d in 跌:
+            i = s.index.get_loc(d)
+            if i + 60 < len(s):
+                破.append(bool((s.iloc[i + 1:i + 61] < s.iloc[max(0, i - 20):i + 1].min()).any()))
+        列["費半60日內再破前低%"] = round(float(np.mean(破) * 100)) if 破 else np.nan
+        結果["列們"].append(列)
+    結果["表"] = pd.DataFrame(結果["列們"])
+    return 結果
+
+
+def ADR溢價位階(美, 匯率, 台積):
+    """台積電 ADR 溢價（1 ADR＝5 股）的歷史位置。美＝engine.讀取美股()；匯率＝engine.讀取匯率()；台積＝2330 收盤（index 日期）。"""
+    if 美 is None or "台積電 ADR" not in 美 or 匯率 is None or 台積 is None or not len(台積):
+        return None
+    fx = 匯率.set_index("date")["usdtwd"]
+    溢 = (美["台積電 ADR"] * fx.reindex(美.index) / 5 / 台積.reindex(美.index) - 1).dropna() * 100
+    if len(溢) < 60:
+        return None
+    return {"最新": float(溢.iloc[-1]), "日期": 溢.index[-1], "中位數": float(溢.median()),
+            "百分位": float((溢 <= 溢.iloc[-1]).mean() * 100), "天數": len(溢), "起": 溢.index[0],
+            "最低": float(溢.min()), "最高": float(溢.max())}
+
+
 # ---------- 34 補充：自訂日期區間回測（例如水逆、選舉） ----------
 水逆區間 = [("2021-01-30", "2021-02-21"), ("2021-05-29", "2021-06-22"), ("2021-09-27", "2021-10-18"),
           ("2022-01-14", "2022-02-04"), ("2022-05-10", "2022-06-03"), ("2022-09-09", "2022-10-02"),
