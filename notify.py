@@ -7,7 +7,7 @@
 #   python notify.py query 2330  查一檔股票（LINE 打字查詢用，由 Cloudflare Worker 觸發 query.yml）
 #   python notify.py brief 盤前|收盤|夜盤  AI 大盤解讀（要設定 GEMINI_API_KEY 或 ANTHROPIC_API_KEY），存到 ai-reports 並傳 LINE
 #   python notify.py flush   把同一個排程累積的通知（環境變數 LINE_OUTBOX）合成一則推播送出
-#   LINE 打「新片」「解讀」「額度」「庫藏股」「80分以上」（可改數字）：用回覆（不算額度）拿最新影片清單、最新 AI 大盤解讀、本月額度
+#   LINE 打「新片」「解讀」「額度」「庫藏股」「題材」「80分以上」（可改數字）：用回覆（不算額度）拿最新影片清單、最新 AI 大盤解讀、本月額度
 #
 # 需要在 GitHub 專案 Settings → Secrets and variables → Actions 設定：
 #   LINE_TOKEN    LINE Messaging API 的 Channel access token（必填）
@@ -1800,7 +1800,51 @@ def 庫藏股摘要():
     return 行們
 
 
-文字指令 = {"庫藏股": 庫藏股查詢, "新片": 新片查詢, "影片": 新片查詢, "新影片": 新片查詢, "解讀": 解讀查詢, "大盤": 解讀查詢, "額度": 額度查詢}
+def 題材查詢():
+    """LINE 打「題材」：用回覆（不算額度）傳最近的熱門題材（依概念股 5 日平均漲幅排序）＋近 7 日網紅常提到的個股。"""
+    import json
+    檔們 = sorted((資料夾 / "prices").glob("*/*.csv.gz"))[-21:]
+    框 = [pd.read_csv(f, dtype={"code": str}, usecols=["code", "name", "close"]).assign(日=f.name[:8]) for f in 檔們]
+    價 = pd.concat(框).pivot_table(index="日", columns="code", values="close")
+    名 = pd.concat(框).drop_duplicates("code", keep="last").set_index("code")["name"]
+    幅 = pd.DataFrame({"日": 價.iloc[-1] / 價.iloc[-2] - 1, "週": 價.iloc[-1] / 價.iloc[-6] - 1, "月": 價.iloc[-1] / 價.iloc[0] - 1}) * 100
+    import engine
+    概 = engine.讀取概念()
+    列 = []
+    for 名稱_, g in 概.groupby("concept"):
+        h = 幅.reindex(g["code"]).dropna()
+        if len(h) >= 5:
+            列.append((名稱_, h, h["週"].mean()))
+    列.sort(key=lambda x: -x[2])
+    行們 = [f"🔥 近期熱門題材（{價.index[-1][4:6]}/{價.index[-1][6:]} 收盤，依 5 日平均漲幅）"]
+    for 名稱_, h, _ in 列[:8]:
+        領 = h.sort_values("週", ascending=False).head(3)
+        領文 = "、".join(f"{名.get(c, c)}{r['週']:+.0f}%" for c, r in 領.iterrows())
+        行們.append(f"■ {名稱_}｜今日{h['日'].mean():+.1f}% 5日{h['週'].mean():+.1f}% 20日{h['月'].mean():+.1f}%（{len(h)}檔）\n　領漲：{領文}")
+    try:
+        影片 = (json.loads((資料夾.parent / "influencer_notes.json").read_text(encoding="utf-8")) if (資料夾.parent / "influencer_notes.json").exists() else {}).get("影片", [])
+    except Exception:
+        影片 = []
+    if not 影片:
+        try:
+            影片 = (讀設定("influencer_notes.json")[0] or {}).get("影片", [])
+        except Exception:
+            影片 = []
+    起 = (pd.Timestamp(價.index[-1]) - pd.Timedelta(days=7)).strftime("%Y-%m-%d")
+    次 = {}
+    for v in 影片:
+        if str(v.get("日期", "")) >= 起:
+            for x in v.get("股票", []):
+                if x.get("代號"):
+                    次[x["代號"]] = 次.get(x["代號"], 0) + 1
+    if 次:
+        前 = sorted(次.items(), key=lambda kv: -kv[1])[:8]
+        行們.append("🎬 近 7 日網紅常提：" + "、".join(f"{名.get(c, c)}×{n}" for c, n in 前))
+    行們.append("（概念股 5 日平均漲幅只是熱度參考，追熱度回測不可靠）")
+    送出([{"type": "text", "text": t} for t in 切段("\n".join(行們))][:5], "個股查詢")
+
+
+文字指令 = {"題材": 題材查詢, "熱門題材": 題材查詢, "庫藏股": 庫藏股查詢, "新片": 新片查詢, "影片": 新片查詢, "新影片": 新片查詢, "解讀": 解讀查詢, "大盤": 解讀查詢, "額度": 額度查詢}
 
 
 # ---------- 排程看門狗：該跑的排程沒跑（或被 GitHub 停用）就 LINE 通知 ----------
