@@ -5975,6 +5975,16 @@ def 庫藏股新決議(庫, 交易日們, 天數=3, 現價=None, 股數=None, �
     t["區間位置%"] = ((現 - t["price_low"]) / 寬 * 100).round(0)
     t["價位"] = np.select([現.isna(), 現 < t["price_low"], 現 > t["price_high"]],
                         ["", "⚠️ 低於下限，暫時買不了", "高於上限，暫停買"], default="區間內，可買")
+    # 這家公司以前的庫藏股（已執行完畢、決議日比這次早）平均真的買回幾 %：回測過去買回 ≥ 80% 的公司 60 日表現明顯較好
+    完 = (庫[(庫["done"].astype(str).str.upper() == "Y") & 庫["pct_done"].notna()]
+         if {"done", "pct_done"} <= set(庫.columns) else 庫.iloc[:0])
+    t["過去件數"] = 0
+    t["過去買回%"] = np.nan
+    for i, r in t.iterrows():
+        x = 完[(完["code"] == r["code"]) & (完["board_date"] < r["board_date"])]
+        if len(x):
+            t.at[i, "過去件數"] = len(x)
+            t.at[i, "過去買回%"] = round(float(x["pct_done"].mean()))
     t["決議前20日%"] = np.nan
     if 價表 is not None and len(價表):
         p = 價表.pivot_table(index="date", columns="代號", values="收盤").sort_index()
@@ -6022,6 +6032,8 @@ def 庫藏股新決議文字(新, 最多每天=None, 行情=None):
             佔 = f"｜佔市值 {r['佔市值%']:.1f}%" if pd.notna(r["佔市值%"]) else ""
             if pd.notna(r.get("決議前20日%")) and r["決議前20日%"] <= -15:
                 佔 += f"｜📉 前 20 日跌 {abs(r['決議前20日%']):.0f}%"
+            if pd.notna(r.get("過去買回%")):
+                佔 += f"｜{'⚠️ ' if r['過去買回%'] < 50 else ''}過去買回 {r['過去買回%']:.0f}%（{int(r['過去件數'])} 件）"
             行.append(f"・{r['name']} {r['code']}｜{r['目的']}｜{r['張數']:,.0f} 張｜{fmt價(r['price_low'])}～{fmt價(r['price_high'])} 元｜{花} 億{佔}")
             if 行情 is not None and r["code"] in 行情.index:
                 情 = 庫藏股個股行情(行情.loc[r["code"]])
@@ -6031,8 +6043,20 @@ def 庫藏股新決議文字(新, 最多每天=None, 行情=None):
     if 行情 is not None and len(行情):
         行.append(f"第二行：{行情.attrs.get('日期', '最新')} 收盤價 漲跌幅｜三大法人買賣超（張，外／投／自）、5 日合計｜規則總分（較昨日）")
     if "決議前20日%" in 新 and (新["決議前20日%"] <= -15).any():
-        行.append("📉＝決議前 20 日跌超過 15%：過去 5 年這類 20 日平均贏大盤約 3%、六成跑贏，比一般新決議明顯")
+        行.append("📉＝決議前 20 日跌超過 15%：過去 5 年這類 20 日平均贏大盤約 3%、六成跑贏，但多數集中在 2025 年 4 月全面大跌那一波，"
+                 "大盤沒有一起大跌時就沒有優勢")
+    if "過去買回%" in 新 and 新["過去買回%"].notna().any():
+        行.append("過去買回＝這家公司以前的庫藏股平均真的買了幾 %；⚠️ 低於 50% 的常常只是喊喊")
     return "\n".join(行)
+
+
+def 庫藏股現價補興櫃(現價):
+    """上市櫃收盤價（以代號為索引）缺的用興櫃最新收盤補上（興櫃公司也會決議庫藏股）。"""
+    興 = 讀取興櫃最新()
+    if 興 is None or not len(興):
+        return 現價
+    興 = 興.drop_duplicates("code").set_index("code")["close"]
+    return pd.concat([現價, 興[~興.index.isin(現價.index)]])
 
 
 def 最新庫藏股新決議(天數=3):
@@ -6044,7 +6068,7 @@ def 最新庫藏股新決議(天數=3):
     日們 = sorted(原始["date"].unique())
     今 = 原始[原始["date"] == 日們[-1]].drop_duplicates("code").set_index("code")["close"]
     價 = 原始[原始["code"].isin(庫["code"])].rename(columns={"code": "代號", "close": "收盤"})
-    return 庫藏股新決議(庫, 日們, 天數, 今, _股本表()["發行股數"], 價)
+    return 庫藏股新決議(庫, 日們, 天數, 庫藏股現價補興櫃(今), _股本表()["發行股數"], 價)
 
 
 def 庫藏股回測(原始=None, 庫=None):
@@ -6078,6 +6102,10 @@ def 庫藏股回測(原始=None, 庫=None):
     股數 = 合["code"].map(_股本表()["發行股數"])
     合["佔市值%"] = 合["planned"] * 合["price_high"] / (合["收盤"] * 股數) * 100
     合["位置"] = (合["收盤"] - 合["price_low"]) / (合["price_high"] - 合["price_low"]).where(lambda x: x > 0)
+    # 同一天全體股票前 20 日漲跌的中位數（看是不是整個市場一起大跌）
+    合["大盤前20"] = 合["基準日"].map(t.groupby("date")["前20"].median())
+    完 = 庫[(庫["done"].astype(str).str.upper() == "Y") & 庫["pct_done"].notna()]
+    合["過去買回"] = [完.loc[(完["code"] == c) & (完["end"] < d), "pct_done"].mean() for c, d in zip(合["code"], 合["board_date"])]
     def 摘(名, g):
         列 = {"條件": 名, "次數": int(len(g))}
         for n in (5, 20, 60):
@@ -6097,14 +6125,30 @@ def 庫藏股回測(原始=None, 庫=None):
           摘("護盤＋佔市值 ≥ 2%", 合[護 & (佔 >= 2)]),
           摘("決議前 20 日跌超過 15%", 合[合["前20"] <= -15]), 摘("決議前 20 日跌 0～15%", 合[(合["前20"] > -15) & (合["前20"] < 0)]),
           摘("決議前 20 日上漲", 合[合["前20"] >= 0]),
+          摘("跌超過 15%＋大盤同時大跌（中位數跌 10% 以上）", 合[(合["前20"] <= -15) & (合["大盤前20"] <= -10)]),
+          摘("跌超過 15%＋大盤沒有大跌", 合[(合["前20"] <= -15) & (合["大盤前20"] > -10)]),
+          摘("公司過去平均買回 ≥ 80%", 合[合["過去買回"] >= 80]), 摘("公司過去平均買回 < 50%", 合[合["過去買回"] < 50]),
+          摘("公司第一次（沒有過去紀錄）", 合[合["過去買回"].isna()]),
           摘("現價在區間下半部", 合[合["位置"] < 0.5]), 摘("現價在區間上半部以上", 合[合["位置"] >= 0.5])]
     完 = 庫[庫["done"].astype(str).str.upper() == "Y"].copy()
     完["目的"] = 完["purpose"].astype(str).str.replace(r"\.0$", "", regex=True).map(庫藏股目的).fillna("其他")
     執行 = [{"目的": k, "完成件數": int(len(g)), "平均買回%": round(float(g["pct_done"].mean()), 1),
             "買不到一半%": round(float((g["pct_done"] < 50).mean() * 100))} for k, g in 完.groupby("目的") if len(g) >= 5]
+    # 跌深組是不是集中在某一個月（例如一次全面崩跌）：排除那個月後還有沒有效
+    跌 = 合[(合["前20"] <= -15) & 合["ox20"].notna()]  # 只算已經有 20 日結果的
+    集中 = None
+    if len(跌) >= 20:
+        月 = 跌["board_date"].dt.to_period("M")
+        最多 = 月.value_counts().idxmax()
+        其餘 = 跌[月 != 最多]["ox20"].dropna()
+        集中 = {"月": str(最多), "件數": int((月 == 最多).sum()), "占比%": round(float((月 == 最多).mean() * 100)),
+              "排除後件數": int(len(其餘)),
+              "排除後20日超額%": round(float(其餘.mean()), 2) if len(其餘) else None,
+              "排除後20日超額中位%": round(float(其餘.median()), 2) if len(其餘) else None,
+              "排除後20日贏大盤%": round(float((其餘 > 0).mean() * 100)) if len(其餘) else None}
     return {"計算日": f"{pd.Timestamp.now():%Y-%m-%d}", "起": f"{合['board_date'].min():%Y-%m-%d}",
             "迄": f"{合['board_date'].max():%Y-%m-%d}", "樣本起": f"{庫['board_date'].min():%Y-%m-%d}",
-            "分組": 分組, "執行率": 執行}
+            "分組": 分組, "執行率": 執行, "跌深集中": 集中}
 
 
 def 更新庫藏股回測(強制=False, 間隔天數=25):

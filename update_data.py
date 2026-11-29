@@ -1854,11 +1854,11 @@ def 抓合約負債歷史(每次=250, 間隔秒=1.2):
 
 
 def _抓庫藏股區間(起, 迄):
-    """公開資訊觀測站「買回自己公司股份彙總統計表」（上市＋上櫃，董事會決議日在 起～迄）→ list of dict。"""
+    """公開資訊觀測站「買回自己公司股份彙總統計表」（上市＋上櫃＋興櫃，董事會決議日在 起～迄）→ list of dict。"""
     民國 = lambda d: f"{d.year - 1911}{d:%m%d}"
     去標籤 = lambda t: re.sub(r"<[^>]+>|&nbsp;|\s", "", t)
     列們 = []
-    for 類 in ("sii", "otc"):
+    for 類 in ("sii", "otc", "rotc"):  # 上市、上櫃、興櫃
         time.sleep(3)
         try:
             r = requests.post("https://mopsov.twse.com.tw/mops/web/ajax_t35sc09", headers=標頭, timeout=60,
@@ -1888,7 +1888,9 @@ def _存庫藏股(列們):
         表 = pd.concat([舊, 表], ignore_index=True)
     表["code"] = 表["code"].astype(str)
     表["board_date"] = pd.to_datetime(表["board_date"]).dt.strftime("%Y-%m-%d")
-    表 = 表.drop_duplicates(["code", "board_date"], keep="last").sort_values(["board_date", "code"])
+    # 同一天可能決議兩次（例如 2026-11-25 霖宏第一次、第二次分開執行），要連開始日一起比才不會把第一次蓋掉
+    表["start"] = pd.to_datetime(表["start"]).dt.strftime("%Y-%m-%d")
+    表 = 表.drop_duplicates(["code", "board_date", "start"], keep="last").sort_values(["board_date", "code", "start"])
     表.to_csv(檔, index=False)
     return len(表)
 
