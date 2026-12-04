@@ -6099,6 +6099,37 @@ def 庫藏股現價補興櫃(現價):
     return pd.concat([現價, 興[~興.index.isin(現價.index)]])
 
 
+def 興櫃庫藏股重訊(起日, 重訊=None, 興櫃=None):
+    """興櫃公司的庫藏股：觀測站「興櫃公司買回自己公司股份彙總統計表」一直是空的（2021 年起都查無資料），
+    只能從重大訊息標題找「董事會決議買回」→ DataFrame（date、code、name、subject），沒有張數與區間。"""
+    重訊 = 讀取全部重訊(天數=30) if 重訊 is None else 重訊
+    興櫃 = 讀取興櫃最新() if 興櫃 is None else 興櫃
+    if 重訊 is None or 興櫃 is None or not len(重訊) or not len(興櫃):
+        return pd.DataFrame(columns=["date", "code", "name", "subject"])
+    t = 重訊[(重訊["date"] >= pd.Timestamp(起日)) & 重訊["code"].isin(興櫃["code"].astype(str))]
+    t = t[t["subject"].str.contains(r"買回本?公司.*股份|買回.*股份", regex=True, na=False)
+          & ~t["subject"].str.contains("執行完畢|期間屆滿|未執行|變更|更正|註銷", regex=True, na=False)]
+    return t.drop_duplicates(["code", "date"])[["date", "code", "name", "subject"]].sort_values("date", ascending=False).reset_index(drop=True)
+
+
+def 最新興櫃庫藏股(天數=3):
+    """近 天數 個交易日（以興櫃每日檔的日期算）重大訊息裡的興櫃庫藏股決議。"""
+    檔們 = sorted((資料夾 / "esb").glob("*.csv.gz"))
+    if not 檔們:
+        return pd.DataFrame(columns=["date", "code", "name", "subject"])
+    起 = pd.to_datetime(檔們[-min(天數, len(檔們))].name[:8])
+    return 興櫃庫藏股重訊(起)
+
+
+def 興櫃庫藏股文字(興):
+    if 興 is None or not len(興):
+        return ""
+    行 = ["\n【興櫃（重大訊息，觀測站沒有張數與區間明細）】"]
+    for _, r in 興.iterrows():
+        行.append(f"・{r['name']} {r['code']}｜{r['date']:%m/%d}｜{r['subject']}")
+    return "\n".join(行)
+
+
 def 最新庫藏股新決議(天數=3):
     """LINE、收盤摘要用：自己讀資料庫最近幾天的收盤價與發行股數，算 庫藏股新決議()。"""
     庫 = 讀取庫藏股()
