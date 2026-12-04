@@ -3333,6 +3333,7 @@ def 內部人歷史(代號, 月數=7):
     """從公開資訊觀測站查這檔近幾個月的董監經理人、大股東持股（同一人有多個職稱只算一次）。
     回傳 month、insider（內部人持股）、directors（董監持股）、pledged（設質）股數；查不到回傳 None。"""
     import re
+    import time
     from concurrent.futures import ThreadPoolExecutor
     import requests
 
@@ -3340,12 +3341,17 @@ def 內部人歷史(代號, 月數=7):
     月們 = [(今 - pd.DateOffset(months=i)) for i in range(1, 月數 + 2)]
 
     def 查(月):
-        try:
-            r = requests.post("https://mopsov.twse.com.tw/mops/web/ajax_stapap1", headers={"User-Agent": "Mozilla/5.0"},
-                              timeout=20, data={"encodeURIComponent": "1", "step": "1", "firstin": "1", "off": "1",
-                                                "queryName": "co_id", "inpuType": "co_id", "TYPEK": "all", "isnew": "false",
-                                                "co_id": 代號, "year": str(月.year - 1911), "month": f"{月.month:02d}"})
-        except requests.RequestException:
+        r = None
+        for 次 in range(2):   # 觀測站偶爾連線失敗，等一下重試一次
+            try:
+                r = requests.post("https://mopsov.twse.com.tw/mops/web/ajax_stapap1", headers={"User-Agent": "Mozilla/5.0"},
+                                  timeout=20, data={"encodeURIComponent": "1", "step": "1", "firstin": "1", "off": "1",
+                                                    "queryName": "co_id", "inpuType": "co_id", "TYPEK": "all", "isnew": "false",
+                                                    "co_id": 代號, "year": str(月.year - 1911), "month": f"{月.month:02d}"})
+                break
+            except requests.RequestException:
+                time.sleep(2)
+        if r is None:
             return None
         人們 = {}
         for 列 in re.findall(r"<tr[^>]*>(.*?)</tr>", r.text, re.S | re.I):
