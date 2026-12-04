@@ -83,3 +83,5 @@ jobs:
         run: python tests/test_nov23.py
       - name: 看盤軟體資券頁（每日資券明細）、法人 1～60 日累計排行、三率三升徽章
         run: python tests/test_nov26.py
+      - name: 兩大報 1204：連續創高月數、報紙點名股與資料對照
+        run: python tests/test_dec04.py

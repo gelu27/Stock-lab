@@ -450,6 +450,7 @@ def 月營收總表(月份=None, 基期下限=10000):
     以前最高 = 寬[以前].reindex(本.index).max(axis=1)
     可比 = 寬[以前].reindex(本.index).notna().sum(axis=1) >= 12
     表["五年新高"] = 可比 & (本 > 以前最高)
+    表["連創高月數"] = 連續創高月數(寬, 月份).reindex(表.index).fillna(0).astype(int)
     f = 來源 / "revenue_announce.csv"
     if f.exists():
         公 = pd.read_csv(f, dtype={"code": str})
@@ -463,6 +464,34 @@ def 月營收總表(月份=None, 基期下限=10000):
         表["單月EPS試算"] = 表["累計EPS試算"] = np.nan
     表.index.name = "code"
     return 表, 月份們
+
+
+def 連續創高月數(寬, 月份, 最多=24):
+    """到 月份 為止，單月營收連續幾個月創「前 5 年（至少 12 個月可比）新高」；中間有一個月沒創高或缺資料就中斷。
+    寬＝code × month 的營收表。回傳以 code 為 index 的 Series。"""
+    月們 = [m for m in 寬.columns if m <= 月份]
+    結果 = pd.Series(0, index=寬.index)
+    還在 = pd.Series(True, index=寬.index)
+    for i in range(len(月們) - 1, max(len(月們) - 1 - 最多, 0) - 1, -1):
+        m = 月們[i]
+        前 = 寬[月們[max(0, i - 60):i]]
+        高 = (寬[m] > 前.max(axis=1)) & (前.notna().sum(axis=1) >= 12)
+        還在 &= 高.fillna(False)
+        if not 還在.any():
+            break
+        結果 += 還在.astype(int)
+    return 結果
+
+
+# 2026-12 回測（2022-10～2026-10 月營收、次月 10 日後收盤進場、超額＝減全市場等權平均；資料夾 分析報告/兩大報1204）
+營收創高回測 = pd.DataFrame([
+    ("未創高", 37359, -0.9, 0.2, -0.0, -4.4, 38),
+    ("創高第 1 個月", 2467, 3.5, 2.1, 3.7, -2.3, 45),
+    ("連續 2～3 個月", 1127, 2.8, 3.1, 6.0, -0.1, 50),
+    ("連續 4～6 個月", 345, 2.3, 1.7, 7.0, -2.8, 45),
+    ("連續 7～12 個月", 112, 2.2, 3.9, 18.7, 9.7, 57),
+    ("連續 13 個月以上", 21, -3.5, -1.2, 4.5, 1.4, 53),
+], columns=["組別", "件數", "公布前已超漲%", "20日超額平均%", "60日超額平均%", "60日超額中位數%", "60日贏大盤%"])
 
 
 def _近三季EPS(e):
@@ -10045,6 +10074,112 @@ def 讀取Permit追蹤():
     t = pd.read_csv(f, dtype=str).fillna("")
     t["日期"] = pd.to_datetime(t["日期"], errors="coerce")
     return t.iloc[::-1].sort_values("日期", ascending=False, kind="stable").reset_index(drop=True)  # 同一天：檔案後面的排前面
+
+
+報紙來源 = {"經濟日報": "money.udn.com", "工商時報": "ctee.com.tw"}
+報紙不當股名 = {"中華", "大同", "台灣", "全球", "國際", "統一", "遠東", "新光", "第一", "永豐", "華南", "台新", "元大",
+             "凱基", "富邦", "國泰", "群益", "兆豐", "中信", "日盛", "合庫", "聯合", "亞洲", "大成", "長榮", "東元"}
+
+
+def 報紙頭條(天數=1, 筆數=60):
+    """經濟日報、工商時報近 天數 天的新聞標題（Google 新聞 RSS，用 site: 限定網域；免費、不用金鑰）。
+    回傳 DataFrame：日期、報紙、標題、連結（新到舊）。容器或網路擋住時丟出例外，呼叫端自己接。"""
+    import requests
+    import xml.etree.ElementTree as ET
+
+    列們 = []
+    for 報, 網域 in 報紙來源.items():
+        for 詞 in ("台股", "營收 OR 法說 OR 訂單 OR 擴產 OR 外資"):
+            回應 = requests.get("https://news.google.com/rss/search", timeout=20, headers={"User-Agent": "Mozilla/5.0"},
+                                params={"q": f"site:{網域} {詞} when:{天數}d", "hl": "zh-TW", "gl": "TW", "ceid": "TW:zh-Hant"})
+            回應.raise_for_status()
+            for 項 in ET.fromstring(回應.content).iter("item"):
+                標題, 來源 = 項.findtext("title") or "", 項.findtext("source") or ""
+                if 來源 and 標題.endswith(" - " + 來源):
+                    標題 = 標題[: -len(來源) - 3]
+                列們.append({"日期": pd.to_datetime(項.findtext("pubDate"), errors="coerce", utc=True), "報紙": 報,
+                           "標題": 標題.strip(), "連結": 項.findtext("link") or ""})
+    表 = pd.DataFrame(列們, columns=["日期", "報紙", "標題", "連結"])
+    if 表.empty:
+        return 表
+    表["日期"] = 表["日期"].dt.tz_convert("Asia/Taipei").dt.tz_localize(None)
+    return 表.drop_duplicates("標題").sort_values("日期", ascending=False).head(筆數).reset_index(drop=True)
+
+
+def 報紙點名股(標題, 名稱對照):
+    """從標題找出點名的上市櫃公司（代號或名稱），長名稱優先，避免「南亞」吃掉「南亞科」。名稱對照＝{代號: 名稱}。"""
+    標題 = str(標題)
+    找到, 已用 = [], []
+    for 代, 名 in sorted(名稱對照.items(), key=lambda x: -len(str(x[1]))):
+        名 = str(名)
+        if len(代) != 4 or not 代.isdigit():
+            continue
+        有代號 = re.search(rf"(?<!\d){代}(?!\d)", 標題) is not None
+        有名稱 = len(名) >= 2 and 名 not in 報紙不當股名 and 名 in 標題 and not any(名 in x for x in 已用)
+        if 有代號 or 有名稱:
+            找到.append(代)
+            已用.append(名)
+    return 找到
+
+
+def 報紙標註(頭條, 今日, 營收們=None):
+    """每則標題加上網站資料對照：點名股的漲跌幅、外資買賣超、最新月營收（連續創高幾個月、年增）。
+    今日＝最新一天的資料庫（code, name, close, change, foreign）；營收們＝[月營收總表(…)[0], …]，新月份在前。"""
+    if 頭條 is None or not len(頭條):
+        return 頭條
+    今 = 今日.drop_duplicates("code").set_index("code")
+    名稱對照 = 今["name"].astype(str).to_dict()
+    營收們 = 營收們 or []
+    對照們 = []
+    for 標題 in 頭條["標題"]:
+        片們 = []
+        for 代 in 報紙點名股(標題, 名稱對照)[:3]:
+            r = 今.loc[代]
+            前 = r["close"] - r["change"]
+            片 = f"{代}{r['name']} {r['change'] / 前 * 100:+.1f}%" if 前 > 0 else f"{代}{r['name']}"
+            if pd.notna(r.get("foreign")) and r["foreign"]:
+                片 += f"、外資{r['foreign'] / 1000:+,.0f}張"
+            for 營 in 營收們:
+                if 營 is not None and 代 in 營.index:
+                    v = 營.loc[代]
+                    月 = int(str(營.attrs.get("月份", "0000-00"))[5:] or 0)
+                    if v.get("連創高月數", 0) >= 1:
+                        片 += f"、{月}月營收連{int(v['連創高月數'])}月創高"
+                    if pd.notna(v.get("年增")) and not v.get("年增基期低", False):
+                        片 += f"（年增{v['年增']:+.0f}%）" if v.get("連創高月數", 0) >= 1 else f"、{月}月營收年增{v['年增']:+.0f}%"
+                    break
+            片們.append(片)
+        對照們.append("；".join(片們))
+    return 頭條.assign(網站資料=對照們)
+
+
+def 報紙營收():
+    """報紙標註用：最新兩個月份的月營收總表（新月份在前，月初很多公司只公布了上個月）。"""
+    _, 月份們 = 月營收總表()
+    結果 = []
+    for 月 in 月份們[:2]:
+        表, _ = 月營收總表(月)
+        表.attrs["月份"] = 月
+        結果.append(表)
+    return 結果
+
+
+def 報紙重點(天數=1):
+    """一次做完：抓兩大報頭條 → 對照網站資料。回傳 DataFrame（日期、報紙、標題、連結、網站資料）。"""
+    今日 = 讀取資料庫(最近天數=7)
+    今日 = 今日[今日["date"] == 今日["date"].max()]
+    return 報紙標註(報紙頭條(天數), 今日, 報紙營收())
+
+
+def 報紙重點文字(標註, 筆數=10):
+    """LINE 用：兩大報頭條＋網站資料對照（有點名個股的排前面）。"""
+    if 標註 is None or not len(標註):
+        return ""
+    t = 標註.assign(有股=標註["網站資料"].str.len() > 0).sort_values(["有股", "日期"], ascending=False).head(筆數)
+    行們 = [f"📰 兩大報頭條（經濟日報、工商時報，{len(標註)} 則挑 {len(t)} 則）"]
+    for _, r in t.iterrows():
+        行們.append(f"・{r['標題'][:46]}（{r['報紙'][:2]}）" + (f"\n　↳ {r['網站資料']}" if r["網站資料"] else ""))
+    return "\n".join(行們)
 
 
 Permit關鍵字 = '"data center" (permit OR moratorium OR pause OR "interconnection" OR ERCOT)'
