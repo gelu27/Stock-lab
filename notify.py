@@ -24,6 +24,7 @@ import json
 import re
 import os
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
@@ -1250,14 +1251,26 @@ def 健康檢查():
         問題.append("資料更新程式執行失敗（到 GitHub Actions 看錯誤訊息）")
     # 今天有沒有開盤：問證交所即時行情，加權指數的資料日期是不是今天
     開盤 = None
-    try:
-        r = requests.get("https://mis.twse.com.tw/stock/api/getStockInfo.jsp",
-                         params={"ex_ch": "tse_t00.tw", "json": 1, "delay": 0},
-                         headers={"User-Agent": "Mozilla/5.0"}, timeout=15)
-        開盤 = r.json()["msgArray"][0]["d"] == 今天.strftime("%Y%m%d")
-    except Exception as e:
-        問題.append(f"證交所即時行情連不上（{type(e).__name__}），無法確認今天有沒有開盤")
+    最後錯誤 = None
+    for 次 in range(3):   # 證交所即時行情偶爾回空白或擋掉（非 JSON），等幾秒重試
+        try:
+            r = requests.get("https://mis.twse.com.tw/stock/api/getStockInfo.jsp",
+                             params={"ex_ch": "tse_t00.tw", "json": 1, "delay": 0},
+                             headers={"User-Agent": "Mozilla/5.0"}, timeout=15)
+            開盤 = r.json()["msgArray"][0]["d"] == 今天.strftime("%Y%m%d")
+            break
+        except Exception as e:
+            最後錯誤 = e
+            time.sleep(5 * (次 + 1))
+    if 開盤 is None:
+        print("證交所即時行情連不上，改用股價檔判斷：", repr(最後錯誤))
     價 = _最新檔日("prices")
+    if 開盤 is None and 價 == 今天:
+        開盤 = True    # 股價檔已經有今天的資料，一定有開盤，即時行情連不上就不用告警
+    elif 開盤 is None and 今天.weekday() >= 5:
+        開盤 = False   # 週末本來就休市
+    elif 開盤 is None:   # 連不上、股價檔也沒有今天：可能是休市日，也可能是來源異常
+        問題.append(f"證交所即時行情連不上（{type(最後錯誤).__name__}），股價檔也沒有今天的資料，無法確認今天有沒有開盤")
     print(f"今天 {今天}，{'有' if 開盤 else '沒有' if 開盤 is False else '不確定有沒有'}開盤，股價最新 {價}")
     if 開盤 and 價 != 今天:
         問題.append(f"今天有開盤，但股價資料沒抓到（最新 {價:%m/%d}）")
@@ -1334,6 +1347,11 @@ def 健康檢查():
                    ("公開資訊觀測站內部人查詢（INSIDER 用）", lambda: engine.內部人歷史("2330", 月數=2))):
         try:
             結果 = 查()
+            for 次 in range(2):   # 觀測站偶爾回空白或限流，隔一會兒再查一次
+                if 結果 is not None and len(結果) > 0:
+                    break
+                time.sleep(20 * (次 + 1))
+                結果 = 查()
             if 結果 is None or len(結果) == 0:
                 問題.append(f"{名稱}：查不到資料，網頁格式可能改了")
         except Exception as e:
