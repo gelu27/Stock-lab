@@ -1793,6 +1793,10 @@ def 庫藏股查詢():
         except Exception as e:
             print("庫藏股清單行情失敗：", repr(e))
     文字 = engine.庫藏股新決議文字(新, 行情=行情) or "近 3 個交易日沒有新決議的庫藏股。"
+    try:
+        文字 += engine.興櫃庫藏股文字(engine.最新興櫃庫藏股(3))
+    except Exception as e:
+        print("興櫃庫藏股失敗：", repr(e))
     送出([{"type": "text", "text": t} for t in 切段(文字)][:5], "個股查詢")
 
 

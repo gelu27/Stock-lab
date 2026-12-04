@@ -1873,11 +1873,11 @@ def 抓合約負債歷史(每次=250, 間隔秒=1.2):
 
 
 def _抓庫藏股區間(起, 迄):
-    """公開資訊觀測站「買回自己公司股份彙總統計表」（上市＋上櫃＋興櫃，董事會決議日在 起～迄）→ list of dict。"""
+    """公開資訊觀測站「買回自己公司股份彙總統計表」（上市＋上櫃，董事會決議日在 起～迄）→ list of dict。"""
     民國 = lambda d: f"{d.year - 1911}{d:%m%d}"
     去標籤 = lambda t: re.sub(r"<[^>]+>|&nbsp;|\s", "", t)
     列們 = []
-    for 類 in ("sii", "otc", "rotc"):  # 上市、上櫃、興櫃
+    for 類 in ("sii", "otc"):  # 興櫃的彙總表觀測站一直是空的（2026-12 探測），興櫃改從重大訊息找
         time.sleep(3)
         try:
             r = requests.post("https://mopsov.twse.com.tw/mops/web/ajax_t35sc09", headers=標頭, timeout=60,
