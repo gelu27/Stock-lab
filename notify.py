@@ -7,7 +7,7 @@
 #   python notify.py query 2330  查一檔股票（LINE 打字查詢用，由 Cloudflare Worker 觸發 query.yml）
 #   python notify.py brief 盤前|收盤|夜盤  AI 大盤解讀（要設定 GEMINI_API_KEY 或 ANTHROPIC_API_KEY），存到 ai-reports 並傳 LINE
 #   python notify.py flush   把同一個排程累積的通知（環境變數 LINE_OUTBOX）合成一則推播送出
-#   LINE 打「新片」「解讀」「額度」「庫藏股」「題材」「80分以上」（可改數字）：用回覆（不算額度）拿最新影片清單、最新 AI 大盤解讀、本月額度
+#   LINE 打「新片」「解讀」「額度」「庫藏股」「題材」「報紙」「80分以上」（可改數字）：用回覆（不算額度）拿最新影片清單、最新 AI 大盤解讀、本月額度
 #
 # 需要在 GitHub 專案 Settings → Secrets and variables → Actions 設定：
 #   LINE_TOKEN    LINE Messaging API 的 Channel access token（必填）
@@ -1541,6 +1541,14 @@ def 大盤解讀(模式):
         print("國際行情失敗：", repr(e))
         國際, 期貨 = {}, {}
     摘要 = engine.大盤摘要(指標, engine.讀取加權指數(), 國際, 期貨, 設定)
+    報紙 = ""
+    if 模式 == "盤前":  # 兩大報頭條＋網站資料對照：給 AI 參考，也附在 LINE 同一則（不多花額度）
+        try:
+            報紙 = engine.報紙重點文字(engine.報紙重點(), 筆數=10)
+        except Exception as e:
+            print("兩大報頭條失敗：", repr(e))
+        if 報紙:
+            摘要 = f"{摘要}\n\n今天經濟日報、工商時報的頭條（↳ 後面是網站資料庫對照，報導數字以資料庫為準）：\n{報紙}"
     print(摘要)
     內容, 模型 = engine.AI大盤解讀(摘要, 模式, 設定)
     try:
@@ -1552,7 +1560,17 @@ def 大盤解讀(模式):
     except Exception as e:
         print("存檔失敗：", repr(e))
     文字 = re.sub(r"^#+\s*", "▍", engine.拆解解讀條件(內容)[0], flags=re.M).replace("**", "")
-    推播(f"🧠 {模式}大盤解讀（{dt.datetime.now(台北):%m/%d %H:%M}）\n\n{文字}", "大盤解讀")
+    推播(f"🧠 {模式}大盤解讀（{dt.datetime.now(台北):%m/%d %H:%M}）\n\n{文字}" + (f"\n\n{報紙}" if 報紙 else ""), "大盤解讀")
+
+
+def 報紙查詢():
+    """LINE 打「報紙」：用回覆（不算額度）傳經濟日報、工商時報近一天頭條＋網站資料對照。"""
+    import engine
+    try:
+        文字 = engine.報紙重點文字(engine.報紙重點(), 筆數=15)
+    except Exception as e:
+        文字 = f"⚠️ 抓不到兩大報頭條：{str(e)[:120]}"
+    送出([{"type": "text", "text": t} for t in 切段(文字 or "📰 近一天沒有抓到兩大報頭條。")][:5], "個股查詢")
 
 
 def 個股查詢(問, 完整=True):
@@ -1844,7 +1862,7 @@ def 題材查詢():
     送出([{"type": "text", "text": t} for t in 切段("\n".join(行們))][:5], "個股查詢")
 
 
-文字指令 = {"題材": 題材查詢, "熱門題材": 題材查詢, "庫藏股": 庫藏股查詢, "新片": 新片查詢, "影片": 新片查詢, "新影片": 新片查詢, "解讀": 解讀查詢, "大盤": 解讀查詢, "額度": 額度查詢}
+文字指令 = {"題材": 題材查詢, "熱門題材": 題材查詢, "庫藏股": 庫藏股查詢, "新片": 新片查詢, "影片": 新片查詢, "新影片": 新片查詢, "解讀": 解讀查詢, "大盤": 解讀查詢, "額度": 額度查詢, "報紙": 報紙查詢, "兩大報": 報紙查詢, "新聞": 報紙查詢}
 
 
 # ---------- 排程看門狗：該跑的排程沒跑（或被 GitHub 停用）就 LINE 通知 ----------
