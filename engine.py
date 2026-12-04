@@ -12724,3 +12724,156 @@ def 資券一行(t):
     if len(借):
         段.append(f"借券餘額 {借['借券餘額'].iloc[-1]:,.0f}")
     return "🏦 " + "、".join(段)
+
+
+# ========== 2026-12-02 盤勢評論查核：中級反彈進度、下降趨勢線、關鍵價位站穩天數、聖誕元月 ==========
+def 大跌反彈統計(K, 跌幅=0.20, 反彈=0.10, 回看=120, 結束回落=0.10):
+    """加權（建議用 2000 年起的長期收盤）自 回看 日最高收盤跌 ≥ 跌幅 後，從低點反彈 ≥ 反彈 的第一天當事件（每個新低只算一次）。
+    反彈期＝低點到「從反彈高點回落 結束回落 前」的最高點。回傳 (事件表, 摘要 dict, 目前 dict 或 None)。
+    目前：最新一段若還沒結束（反彈高點之後沒回落 10%），列出第幾天、幅度、跟歷史比。"""
+    if K is None or len(K) < 回看 + 60:
+        return pd.DataFrame(), {}, None
+    s = K.sort_values("date").drop_duplicates("date").set_index("date")["close"].astype(float)
+    c, idx, N = s.to_numpy(), s.index, len(s)
+    列們, 上一低 = [], None
+    for i in range(回看, N):
+        a = max(0, i - 回看)
+        hi_i = a + int(np.argmax(c[a:i + 1]))
+        lo_i = hi_i + int(np.argmin(c[hi_i:i + 1]))
+        if lo_i >= i or lo_i == 上一低 or c[lo_i] > c[hi_i] * (1 - 跌幅) or c[i] < c[lo_i] * (1 + 反彈):
+            continue
+        上一低 = lo_i
+        頂, tj, 結束 = c[lo_i], lo_i, False
+        for k in range(lo_i, min(N, lo_i + 250)):
+            if c[k] > 頂:
+                頂, tj = c[k], k
+            if c[k] < 頂 * (1 - 結束回落):
+                結束 = True
+                break
+        else:
+            結束 = lo_i + 250 <= N   # 250 天都沒回落 10%：算結束（大多頭）
+        破 = [k for k in range(i, min(N, i + 61)) if c[k] < c[lo_i]]
+        列們.append({"事件日": idx[i], "前高日": idx[hi_i], "低點日": idx[lo_i], "跌幅%": round((c[lo_i] / c[hi_i] - 1) * 100, 1),
+                    "下跌天數": lo_i - hi_i, "反彈高點日": idx[tj], "反彈天數": tj - lo_i,
+                    "反彈幅度%": round((頂 / c[lo_i] - 1) * 100, 1), "60日內破低": bool(破), "已結束": 結束,
+                    "20日後%": round((c[i + 20] / c[i] - 1) * 100, 1) if i + 20 < N else np.nan,
+                    "60日後%": round((c[i + 60] / c[i] - 1) * 100, 1) if i + 60 < N else np.nan})
+    表 = pd.DataFrame(列們)
+    if not len(表):
+        return 表, {}, None
+    完 = 表[表["已結束"]]
+    摘 = {}
+    if len(完):
+        摘 = {"次數": int(len(完)), "反彈天數中位": int(完["反彈天數"].median()), "一個月以上%": round(float((完["反彈天數"] >= 20).mean() * 100)),
+             "十天內結束次數": int((完["反彈天數"] <= 10).sum()), "反彈幅度中位%": round(float(完["反彈幅度%"].median()), 1),
+             "破低%": round(float(完["60日內破低"].mean() * 100)), "20日後均%": round(float(完["20日後%"].mean()), 1),
+             "60日後均%": round(float(完["60日後%"].mean()), 1)}
+    目前 = None
+    末 = 表.iloc[-1]
+    if not 末["已結束"]:
+        lo = float(s.loc[末["低點日"]])
+        目前 = {"低點日": 末["低點日"], "低點": lo, "天數": int(len(s.loc[末["低點日"]:]) - 1), "反彈%": round((c[-1] / lo - 1) * 100, 1),
+               "最高%": float(末["反彈幅度%"]), "跌幅%": float(末["跌幅%"])}
+    return 表, 摘, 目前
+
+
+def 下降趨勢線(K, 天數=80, 窗=5):
+    """連接近 天數 日最高點 H0 與之後最近一個較低的轉折高點 H1（左右各 窗 日內最高）的下降趨勢線。
+    回傳 dict（H0日、H0、H1日、H1、每日、今天線值、收盤、最高、收盤在線上、盤中穿越、連續收在線上天數、距線%）或 None。"""
+    if K is None or len(K) < 窗 * 3:
+        return None
+    d = K.sort_values("date").reset_index(drop=True).tail(天數).reset_index(drop=True)
+    高 = (d["high"] if "high" in d else d["close"]).astype(float)
+    i0 = int(高.idxmax())
+    候 = [i for i in range(i0 + 窗, len(d) - 窗) if 高.iloc[i] == 高.iloc[i - 窗:i + 窗 + 1].max() and 高.iloc[i] < 高.iloc[i0]
+          and 高.iloc[i] > 高.iloc[i - 1] and 高.iloc[i] > 高.iloc[i + 1]]
+    if not 候:
+        return None
+    i1 = 候[-1]
+    斜 = (高.iloc[i1] - 高.iloc[i0]) / (i1 - i0)
+    線 = 高.iloc[i0] + 斜 * (np.arange(len(d)) - i0)
+    收 = d["close"].astype(float).to_numpy()
+    在上 = 收 > 線
+    連 = 0
+    for v in 在上[::-1]:
+        if not v:
+            break
+        連 += 1
+    return {"H0日": pd.Timestamp(d["date"].iloc[i0]), "H0": float(高.iloc[i0]), "H1日": pd.Timestamp(d["date"].iloc[i1]), "H1": float(高.iloc[i1]),
+            "每日": float(斜), "線值": float(線[-1]), "收盤": float(收[-1]), "最高": float(高.iloc[-1]),
+            "收盤在線上": bool(在上[-1]), "盤中穿越": bool(高.iloc[-1] > 線[-1] >= 收[-1]), "連續在線上": int(連),
+            "距線%": round(float((收[-1] / 線[-1] - 1) * 100), 1)}
+
+
+def 關鍵價位站穩(K, 前高=None):
+    """月線、季線、年線（值、方向、每日變化）與前高、下降趨勢線：收盤距離、連續站上（或跌破）幾天；另算本月年線被盤中／收盤跌破的天數。
+    K：date、high、low、close（指數日 K，要 ≥ 260 筆）。前高沒給就用 下降趨勢線 的 H1。回傳 (列們, 年線 dict) 或 ([], {})。"""
+    if K is None or len(K) < 260:
+        return [], {}
+    d = K.sort_values("date").set_index("date")
+    c = d["close"].astype(float)
+    lo = (d["low"] if "low" in d else c).astype(float)
+    收 = float(c.iloc[-1])
+
+    def 連(序列):
+        n, 方 = 0, bool(序列.iloc[-1])
+        for v in 序列[::-1]:
+            if bool(v) != 方:
+                break
+            n += 1
+        return 方, n
+    列們 = []
+    for 名, n in (("月線（20 日）", 20), ("季線（60 日）", 60), ("年線（240 日）", 240)):
+        ma = c.rolling(n).mean()
+        方, 天 = 連((c > ma).dropna())
+        變 = float(ma.iloc[-1] - ma.iloc[-6]) / 5
+        列們.append({"價位": 名, "點位": round(float(ma.iloc[-1]), 2), "方向": f"{'上揚' if 變 > 0 else '下彎'}（每天 {變:+,.1f}）",
+                    "距收盤%": round((float(ma.iloc[-1]) / 收 - 1) * 100, 1), "收盤": f"{'站上' if 方 else '跌破'}第 {天} 天"})
+    線 = 下降趨勢線(d.reset_index())
+    if 前高 is None and 線:
+        前高 = (線["H1"], 線["H1日"])
+    if 前高:
+        v, 日 = 前高
+        方, 天 = 連(c.loc[日:] > v) if 日 is not None else (收 > v, 1)
+        列們.append({"價位": f"前高（{pd.Timestamp(日):%m/%d} 反彈高點）", "點位": round(float(v), 2), "方向": "—",
+                    "距收盤%": round((float(v) / 收 - 1) * 100, 1), "收盤": f"站上第 {天} 天" if 方 else "還沒站上"})
+    if 線:
+        列們.append({"價位": f"下降趨勢線（{線['H0日']:%m/%d}→{線['H1日']:%m/%d} 高點連線）", "點位": round(線["線值"], 2),
+                    "方向": f"每天 {線['每日']:+,.1f}", "距收盤%": round((線["線值"] / 收 - 1) * 100, 1),
+                    "收盤": (f"站上第 {線['連續在線上']} 天" if 線["收盤在線上"] else ("盤中穿越、收盤沒站上" if 線["盤中穿越"] else "還在線下"))})
+    ma240 = c.rolling(240).mean()
+    月 = d.index[-1].to_period("M")
+    本月 = d.index.to_period("M") == 月
+    年 = {"盤中跌破天數": int(((lo < ma240) & 本月).sum()), "收盤跌破天數": int(((c < ma240) & 本月).sum()),
+         "年線": float(ma240.iloc[-1]), "月份": str(月)}
+    前月 = d.index.to_period("M") == (月 - 1)
+    年["上月盤中跌破天數"] = int(((lo < ma240) & 前月).sum())
+    年["上月收盤跌破天數"] = int(((c < ma240) & 前月).sum())
+    return 列們, 年
+
+
+def 聖誕元月統計(K):
+    """每年 11 月底 → 12 月底（聖誕）、12 月底 → 1 月底（元月）的加權漲跌；分 11 月底季線上揚／下彎兩組。
+    回傳 (逐年表, 分組表)。K：date、close（建議 2000 年起長期資料）。"""
+    if K is None or len(K) < 300:
+        return pd.DataFrame(), pd.DataFrame()
+    s = K.sort_values("date").drop_duplicates("date").set_index("date")["close"].astype(float)
+    m60 = s.rolling(60).mean()
+    列 = []
+    for y in range(s.index.min().year, s.index.max().year):
+        a, b, e = s[:f"{y}-11-30"], s[:f"{y}-12-31"], s[:f"{y + 1}-01-31"]
+        if not len(a) or a.index[-1].month != 11 or b.index[-1].month != 12 or e.index[-1] < pd.Timestamp(y + 1, 1, 20):
+            continue
+        i = s.index.get_loc(a.index[-1])
+        if i < 65:
+            continue
+        列.append({"年": y, "12月%": round((b.iloc[-1] / a.iloc[-1] - 1) * 100, 1), "元月%": round((e.iloc[-1] / b.iloc[-1] - 1) * 100, 1),
+                  "11月底季線": "下彎" if m60.iloc[i] < m60.iloc[i - 5] else "上揚"})
+    表 = pd.DataFrame(列)
+    if not len(表):
+        return 表, pd.DataFrame()
+    def 組(t, 名):
+        return {"分組": 名, "年數": len(t), "12月平均%": round(t["12月%"].mean(), 2), "12月上漲%": round((t["12月%"] > 0).mean() * 100),
+                "元月平均%": round(t["元月%"].mean(), 2), "元月上漲%": round((t["元月%"] > 0).mean() * 100)}
+    分 = pd.DataFrame([組(表, "全部")] + [組(表[表["11月底季線"] == k], f"11 月底季線{k}") for k in ("上揚", "下彎") if (表["11月底季線"] == k).any()])
+    return 表, 分
