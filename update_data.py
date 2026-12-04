@@ -197,17 +197,19 @@ def 補上市法人(天數=10):
         市 = pd.read_csv(價檔, dtype={"code": str}, usecols=["code", "market"])
         上市碼 = set(市.loc[市["market"] == "上市", "code"])
         x = t[t["code"].isin(上市碼)]
-        if not len(x) or x["foreign"].isna().mean() < 0.5:
+        # 2026-12-02 上市整批沒抓到（檔裡只有上櫃），以前「沒有上市列」會直接跳過，這種也要補
+        if len(x) >= 0.5 * len(上市碼) and x["foreign"].isna().mean() < 0.5:
             continue
         日期 = dt.datetime.strptime(檔.name[:8], "%Y%m%d").date()
         法 = 上市法人(日期)
         if 法 is None or not len(法):
             print(f"{日期} 上市法人還是抓不到")
             continue
-        法 = 法.drop_duplicates("code").set_index("code")
+        法 = 法[法["code"].str.fullmatch(代號格式)].drop_duplicates("code").set_index("code")
+        t = t.merge(pd.DataFrame({"code": sorted(set(法.index) - set(t["code"]))}), on="code", how="outer")
         for 欄 in ("foreign", "trust", "dealer", "total"):
             新 = t["code"].map(法[欄])
-            t[欄] = 新.where(新.notna(), t[欄])
+            t[欄] = 新.where(新.notna(), t[欄]) if 欄 in t.columns else 新
         存壓縮檔(t.sort_values("code"), 檔)
         補了.append(f"{日期:%m/%d}")
     print("補上市法人：" + ("、".join(補了) if 補了 else "沒有缺的"))
@@ -303,13 +305,23 @@ def 上櫃融資(日期):
     return 融資表
 
 
+def 上市缺融資(t, 檔):
+    """籌碼檔裡上市股票有融資餘額的不到 300 檔（正常約 1,000 檔）→ 上市整批漏抓（2026-12-02 只有上櫃）。"""
+    價檔 = 資料夾 / "prices" / 檔.parent.name / 檔.name
+    if not 價檔.exists():
+        return False
+    市 = pd.read_csv(價檔, dtype={"code": str}, usecols=["code", "market"])
+    上市碼 = set(市.loc[市["market"] == "上市", "code"])
+    return bool(上市碼) and t.loc[t["code"].isin(上市碼), "margin"].notna().sum() < 300
+
+
 def 補融資(天數=10):
     """融資融券要晚上 9 點後才公布，傍晚更新時還抓不到；之後補進最近幾天缺融資的籌碼檔。"""
     檔們 = sorted((資料夾 / "chips").glob("*/*.csv.gz"))[-天數:]
     補了 = []
     for 檔 in 檔們:
         t = pd.read_csv(檔, dtype={"code": str})
-        if "margin" in t.columns and t["margin"].notna().sum() > 100:
+        if "margin" in t.columns and t["margin"].notna().sum() > 100 and not 上市缺融資(t, 檔):
             continue
         日期 = dt.datetime.strptime(檔.name[:8], "%Y%m%d").date()
         融們 = [x for x in (上市融資(日期), 上櫃融資(日期)) if x is not None]
@@ -317,7 +329,11 @@ def 補融資(天數=10):
             print(f"{日期} 融資還沒公布")
             continue
         融 = pd.concat(融們).drop_duplicates("code")
-        t = t.drop(columns=[c for c in ("margin", "short") if c in t.columns]).merge(融, on="code", how="outer")
+        # 新抓到的蓋過去、沒抓到的（例如只抓到上市）保留原本的值
+        t = t.merge(融, on="code", how="outer", suffixes=("_舊", ""))
+        for 欄 in ("margin", "short"):
+            if f"{欄}_舊" in t.columns:
+                t[欄] = t[欄].combine_first(t.pop(f"{欄}_舊"))
         存壓縮檔(t[t["code"].str.fullmatch(代號格式)].sort_values("code"), 檔)
         補了.append(f"{日期:%m/%d}")
     print("補融資：" + ("、".join(補了) if 補了 else "沒有缺的"))
