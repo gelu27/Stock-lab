@@ -3464,6 +3464,14 @@ def Permit新聞資料():
         return pd.DataFrame()
 
 
+@st.cache_data(ttl=1800, show_spinner=False)
+def 報紙資料(版本鍵):
+    try:
+        return engine.報紙重點()
+    except Exception:
+        return pd.DataFrame()
+
+
 @st.cache_data(ttl=3600, show_spinner=False)
 def 長鞭資料(版本鍵):
     return engine.砍單長鞭()
@@ -4089,6 +4097,20 @@ def 晨報區():
     st.markdown('<div class="must morning">' + "".join(f"<div><i>{a}</i><span>{b}</span></div>" for a, b in 列) + "</div>",
                 unsafe_allow_html=True)
     st.caption("美股是台灣時間今天清晨收盤的漲跌；AI 盤前解讀每個交易日約 08:07 更新，也會傳 LINE。")
+    報紙 = 報紙資料(_版本)
+    有股 = int((報紙["網站資料"].str.len() > 0).sum()) if len(報紙) else 0
+    with st.expander(f"📰 兩大報頭條＋網站資料對照（近一天 {len(報紙)} 則，{有股} 則點名個股）"):
+        if not len(報紙):
+            st.caption("暫時抓不到經濟日報、工商時報的頭條（Google 新聞偶爾會擋），稍後重新整理。")
+        else:
+            t = 報紙.assign(有股=報紙["網站資料"].str.len() > 0).sort_values(["有股", "日期"], ascending=False).head(20)
+            for _, r in t.iterrows():
+                st.markdown(f"- {r['日期']:%m/%d %H:%M}［{r['報紙']}］[{r['標題']}]({r['連結']})"
+                            + (f"  \n　↳ <small>{html.escape(r['網站資料'])}</small>" if r["網站資料"] else ""),
+                            unsafe_allow_html=True)
+        st.caption("來源是 Google 新聞限定 money.udn.com、ctee.com.tw 網域的標題（免費、每 30 分鐘更新）；↳ 後面是網站資料庫的對照："
+                   "點名股上一個交易日漲跌、外資買賣超、最新月營收連續創高月數與年增。報導裡的數字以公司公告為準。"
+                   "每天 08:07 盤前 AI 解讀會一起參考並附在同一則 LINE；LINE 打「報紙」可隨時用回覆拿到（不算額度）。")
 
 
 def 週報區():
