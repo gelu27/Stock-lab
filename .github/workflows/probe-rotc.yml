@@ -5,21 +5,17 @@ on:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - run: |
-          for T in rotc pub; do
-          echo "== $T"
-          curl -s -m 60 -A "Mozilla/5.0" -X POST https://mopsov.twse.com.tw/mops/web/ajax_t35sc09 \
-            --data "encodeURIComponent=1&step=1&firstin=1&off=1&TYPEK=$T&d1=1151101&d2=1151203&RD=1" -o r.html
-          wc -c r.html; grep -c "<tr" r.html
-          python3 - <<'PY'
-          import re
-          t=open('r.html',encoding='utf-8',errors='ignore').read()
-          print(re.sub(r'\s+',' ',re.sub(r'<[^>]+>','|',t))[:1500])
-          rows=re.findall(r'<tr[^>]*>(.*?)</tr>',t,re.S)
-          for r in rows[:6]:
-              c=[re.sub(r'<[^>]+>|&nbsp;|\s','',x) for x in re.findall(r'<t[dh][^>]*>(.*?)</t[dh]>',r,re.S)]
-              print(len(c),c[:20])
-          PY
-          sleep 3; done
+          q() { curl -s -m 60 -A "Mozilla/5.0" -X POST https://mopsov.twse.com.tw/mops/web/ajax_t35sc09 --data "$1" -o r.html
+                echo "== $1"; python3 -c "
+          import re;t=open('r.html',encoding='utf-8',errors='ignore').read()
+          print('查無' in t, len(re.findall(r'<tr',t)), '6987' in t, '寶晶' in t)"; sleep 3; }
+          q "encodeURIComponent=1&step=1&firstin=1&off=1&TYPEK=sii&d1=1151101&d2=1151203&RD=1"
+          q "encodeURIComponent=1&step=1&firstin=1&off=1&TYPEK=rotc&d1=1150101&d2=1151203&RD=1"
+          q "encodeURIComponent=1&step=1&firstin=1&off=1&TYPEK=rotc&d1=1150101&d2=1151203"
+          q "encodeURIComponent=1&step=1&firstin=1&off=1&TYPEK=rotc&d1=1150101&d2=1151203&RD=2"
+          q "encodeURIComponent=1&step=1&firstin=1&off=1&TYPEK=rotc&RD=1"
+          q "encodeURIComponent=1&step=1&firstin=1&off=1&TYPEK=rotc&d1=1100101&d2=1151203&RD=1"
+          q "encodeURIComponent=1&step=1&firstin=1&off=1&TYPEK=otc&d1=1151101&d2=1151203&RD=1"
