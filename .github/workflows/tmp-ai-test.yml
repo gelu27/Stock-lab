@@ -1,0 +1,34 @@
+name: tmp AI 備援測試
+on:
+  push:
+    branches: [claude/ai-backup-test-1796535607]
+permissions:
+  contents: read
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - run: pip install -q pandas requests pyarrow
+      - env:
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_MODEL: ${{ secrets.GROQ_MODEL }}
+        shell: python
+        run: |
+          import os, engine
+          問 = "用三句繁體中文說明台積電目前的投資重點，最後一句寫：測試成功。"
+          for 名 in ("GEMINI_API_KEY_2", "GROQ_API_KEY"):
+              v = os.environ.get(名, "")
+              print(f"== {名}：{'有設定' if v else '沒有設定'}")
+              if not v: continue
+              設 = {名: v, "GROQ_MODEL": os.environ.get("GROQ_MODEL", "")}
+              try:
+                  文, 用 = engine.免費AI備援("你是台股研究助理。", 問, 設)
+                  print("成功，用了", 用, "\n", 文[:300])
+              except Exception as e:
+                  print("失敗：", e)
