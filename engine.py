@@ -6127,6 +6127,17 @@ def 讀取產業鏈註記():
     return pd.read_csv(f, dtype=str) if f.exists() else pd.DataFrame(columns=["chain", "code", "等級", "依據", "更新日"])
 
 
+def 讀取個股筆記(代號=None):
+    """data/company_notes.csv（code, 日期, 來源, 重點, 驗證點）：法說、拜訪紀要、新聞的重點數字整理（自行摘要，不轉載原文），手動維護。
+    代號＝只取這檔，日期新的在前。"""
+    f = 資料夾 / "company_notes.csv"
+    欄 = ["code", "日期", "來源", "重點", "驗證點"]
+    t = pd.read_csv(f, dtype=str).fillna("") if f.exists() else pd.DataFrame(columns=欄)
+    if 代號 is not None:
+        t = t[t["code"] == str(代號)]
+    return t.sort_values("日期", ascending=False).reset_index(drop=True)
+
+
 def 讀取產業鏈驗證點():
     """data/chain_checkpoints.csv（chain, code, 關鍵數字, 驗證點, 更新日）：每檔最該看的一個數字和「下一個驗證點」，手動維護。"""
     f = 資料夾 / "chain_checkpoints.csv"

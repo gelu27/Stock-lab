@@ -1227,8 +1227,12 @@ def 抓費半長線():
                              headers={"User-Agent": "Mozilla/5.0"}, timeout=60)
             結果 = r.json()["chart"]["result"][0]
             時區 = 結果["meta"].get("gmtoffset", 0)
+            時間們, 收們 = 結果["timestamp"], 結果["indicators"]["quote"][0]["close"]
+            盤中 = 結果["meta"].get("currentTradingPeriod", {}).get("regular", {})
+            if 盤中 and 盤中.get("start", 0) <= time.time() < 盤中.get("end", 0) and 時間們[-1] >= 盤中["start"]:
+                時間們, 收們 = 時間們[:-1], 收們[:-1]  # 美股還沒收盤，最後一根是盤中價先不存（12/04 曾把盤中 9,445 當收盤，實際 9,362）
             列們 += [{"date": dt.datetime.utcfromtimestamp(時 + 時區).strftime("%Y-%m-%d"), "symbol": 符號, "close": round(收, 2)}
-                    for 時, 收 in zip(結果["timestamp"], 結果["indicators"]["quote"][0]["close"]) if 收]
+                    for 時, 收 in zip(時間們, 收們) if 收]
         except Exception as 錯誤:
             print(f"費半長線 {符號} 失敗：{錯誤}")
     if not 列們:
