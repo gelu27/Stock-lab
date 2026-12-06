@@ -1,0 +1,53 @@
+name: tmp probe
+on:
+  push:
+    branches: [claude/project-thread-7vykz5]
+permissions:
+  contents: read
+  models: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - run: pip install -q yfinance requests pandas
+      - name: probe
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: python
+        run: |
+          import time, requests, json, yfinance as yf, pandas as pd
+          t0=time.time(); ok=0; rows=[]
+          codes="2330 2317 2454 3037 9941 6505 1101 2603 3008 2412 2881 2891 3711 2308 2382 3231 6669 3017 2357 2474 5871 6239 8464 9914 9938 2912 3034 1216 2002 2207 1301 1303 2886 2884 2892 3045 4904 2801 6415 3661".split()
+          for c in codes:
+              try:
+                  e=yf.Ticker(c+".TW").earnings_estimate
+                  if e is not None and len(e):
+                      ok+=1; rows.append((c, e.loc[[i for i in e.index if i in ("0y","+1y")]].to_dict()))
+              except Exception as ex: print(c, repr(ex)[:120])
+          print("yahoo ok", ok, "/", len(codes), "sec", round(time.time()-t0,1))
+          for r in rows[:6]: print(r)
+          for c in ("6488","5347","8299"):
+              try: print(c, yf.Ticker(c+".TWO").earnings_estimate)
+              except Exception as ex: print(c, repr(ex)[:120])
+          H={"User-Agent":"Mozilla/5.0"}
+          for u in ["https://marketinfo.api.cnyes.com/mi/api/v1/TWS:2330:STOCK/info",
+                    "https://marketinfo.api.cnyes.com/mi/api/v1/financialIndicator/eps/TWS:2330:STOCK",
+                    "https://www.cnyes.com/twstock/2330/financials/ratios",
+                    "https://www.cnyes.com/twstock/2330"]:
+              try:
+                  r=requests.get(u,headers=H,timeout=20); txt=r.text
+                  i=txt.lower().find("factset"); print("CNYES", r.status_code, len(txt), u, txt[max(0,i-200):i+400] if i>=0 else txt[:200])
+              except Exception as ex: print("CNYES ERR", u, ex)
+          import os
+          h={"Authorization":"Bearer "+os.environ["GITHUB_TOKEN"],"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"}
+          for m in ["openai/gpt-4.1-mini","openai/gpt-4.1","openai/gpt-4o-mini","deepseek/deepseek-v3-0324","meta/llama-4-maverick-17b-128e-instruct-fp8"]:
+              t=time.time()
+              r=requests.post("https://models.github.ai/inference/chat/completions",headers=h,timeout=120,json={"model":m,"messages":[{"role":"system","content":"用繁體中文回答"},{"role":"user","content":"用兩句話介紹台積電，並說明本益比是什麼。"}],"max_tokens":300})
+              print("GHM", m, r.status_code, round(time.time()-t,1), {k:v for k,v in r.headers.items() if "ratelimit" in k.lower()}, r.text[:400])
+          r=requests.get("https://models.github.ai/catalog/models",headers=h,timeout=30)
+          try: print("CATALOG", [(x["id"], x.get("rate_limit_tier")) for x in r.json()])
+          except Exception: print("CATALOG", r.status_code, r.text[:300])
