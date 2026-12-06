@@ -14,7 +14,26 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -q yfinance requests pandas
+      - name: probe2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: python
+        run: |
+          import requests, os, re, json, time
+          H={"User-Agent":"Mozilla/5.0"}
+          txt=requests.get("https://www.cnyes.com/twstock/2330/financials/ratios",headers=H,timeout=30).text
+          for k in sorted(set(re.findall(r'"([A-Za-z]*(?:[Ee]stimate|[Ee]ps|EPS|Eps)[A-Za-z]*)"', txt))): print("KEY", k)
+          for m in re.finditer(r'(?i)"[a-z]*eps[a-z]*"', txt):
+              print("CTX", txt[max(0,m.start()-150):m.start()+350].replace("\n"," ")); break
+          i=txt.find("factSetEps"); print("FSEPS", txt[i-100:i+1500] if i>=0 else "none")
+          for u in ["https://marketinfo.api.cnyes.com/mi/api/v1/TWS:2330:STOCK/factSetEstimate","https://marketinfo.api.cnyes.com/mi/api/v1/financialIndicator/factSetEps/TWS:2330:STOCK","https://marketinfo.api.cnyes.com/mi/api/v1/TWS:2330:STOCK/factset/eps"]:
+              r=requests.get(u,headers=H,timeout=20); print("U", u, r.status_code, r.text[:300])
+          for base in ["https://models.github.ai/inference/chat/completions","https://models.inference.ai.azure.com/chat/completions"]:
+              h={"Authorization":"Bearer "+os.environ["GITHUB_TOKEN"],"Content-Type":"application/json"}
+              r=requests.post(base,headers=h,timeout=120,json={"model":"openai/gpt-4.1-mini" if "github.ai" in base else "gpt-4o-mini","messages":[{"role":"user","content":"用兩句繁體中文介紹台積電"}],"max_tokens":200})
+              print("GHM2", base, r.status_code, dict(r.headers), r.text[:500])
       - name: probe
+        if: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: python
