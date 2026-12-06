@@ -20,7 +20,7 @@ jobs:
           GROQ_MODEL: ${{ secrets.GROQ_MODEL }}
         shell: python
         run: |
-          import os, engine
+          import os, sys; sys.path.insert(0, os.getcwd()); import engine
           問 = "用三句繁體中文說明台積電目前的投資重點，最後一句寫：測試成功。"
           for 名 in ("GEMINI_API_KEY_2", "GROQ_API_KEY"):
               v = os.environ.get(名, "")
