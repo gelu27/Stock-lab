@@ -1,0 +1,76 @@
+import sys
+from pathlib import Path
+from unittest import mock
+
+import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import engine  # noqa: E402
+import auto_intake as A  # noqa: E402
+
+整理 = """一、基本資料
+頻道：測試
+日期：2024-12-04
+二、逐段內容：略
+三、提到的股票：
+2330 台積電：看多。理由：本益比低
+四、判斷條件：
+如果台積電站回 20 週均線就買回
+"""
+
+
+def test_清理整理_去掉思考過程與粗體():
+    文 = "Here's a thinking process...\n*   **一、基本資料**\n草稿\n\n### 一、基本資料\n頻道：x\n三、提到的股票\n* **2330 台積電**：看多。理由：a"
+    結 = A.清理整理(文)
+    assert 結.startswith("一、基本資料") and "thinking" not in 結
+    assert "2330 台積電：看多" in 結 and "*" not in 結
+
+
+def test_同集只留一版():
+    A.頻道名.update({"a": "哲", "b": "哲", "c": "哲", "d": "別台"})
+    待 = [("a", "u", "【黃仁勳做偽證】2026/12/4 哲哲只有60秒#shorts", "2026-12-04"),
+         ("b", "u", "【黃仁勳做偽證】2026/12/4(字幕版)", "2026-12-04"),
+         ("c", "u", "【黃仁勳做偽證】2026/12/4(直播)", "2026-12-04"),
+         ("d", "u", "沒有括號的標題", "2026-12-04")]
+    留, 略 = A.同集只留一版(待)
+    assert {v[0] for v in 留} == {"b", "d"} or {v[0] for v in 留} == {"c", "d"}
+    assert len(略) == 2 and "a" in {v[0] for v in 略}
+
+
+def test_併入同日不覆蓋():
+    舊 = [{"頻道": "台", "日期": "2026-12-04", "標題": "第一支", "影片": "u1",
+          "股票": [{"代號": "2330", "名稱": "台積電", "看法": "看多"}], "條件": ["c1"], "條件數": 1, "紅旗": []}]
+    新 = {"頻道": "台", "日期": "2026-12-04", "標題": "第二支", "影片": "u2",
+          "股票": [{"代號": "2330", "名稱": "台積電", "看法": "看多"}, {"代號": "2454", "名稱": "聯發科", "看法": "看空"}],
+          "條件": ["c2"], "條件數": 1, "紅旗": ["x"], "查核": []}
+    結 = A.併入同日(舊, 新)
+    assert len(結) == 1 and len(結[0]["股票"]) == 2 and 結[0]["條件數"] == 2
+    assert 結[0]["標題"] == "第一支／第二支"
+    assert len(A.併入同日(結, dict(新))[0]["股票"]) == 2   # 同一支再收一次不重複
+
+
+def test_額度用完換第二把金鑰(monkeypatch):
+    存 = {"video_sources.json": {"網址": ["https://youtu.be/abcdefghijk"]}}
+    monkeypatch.setattr(engine, "讀取設定檔", lambda s, f: dict(存.get(f, {})))
+    monkeypatch.setattr(engine, "儲存設定檔", lambda s, f, c, m="": 存.__setitem__(f, c))
+    今 = pd.DataFrame({"date": [pd.Timestamp("2026-12-04")], "code": ["2330"], "name": ["台積電"]})
+    monkeypatch.setattr(engine, "讀取資料庫", lambda **k: 今)
+    回 = mock.Mock()
+    回.json.return_value = {"candidates": [{"content": {"parts": [{"text": "想一下", "thought": True}, {"text": 整理}]}}]}
+    用過 = []
+
+    def 假呼叫(內容, 金鑰, *a, **k):
+        用過.append(金鑰)
+        assert k["逾時"] == A.影片逾時秒
+        assert 內容["contents"][0]["parts"][0]["video_metadata"]["fps"] == A.影片取樣fps
+        if 金鑰 == "k1":
+            raise RuntimeError("Gemini 額度或每分鐘字數上限用完了")
+        return 回, "m"
+    monkeypatch.setattr(engine, "Gemini呼叫", 假呼叫)
+    monkeypatch.setattr(A, "_通知", lambda *a, **k: None)
+    monkeypatch.setattr(A, "取字幕", lambda v: None)
+    monkeypatch.setattr(A, "_額度夠", lambda s, f: True)
+    assert A.收影片({"GEMINI_API_KEY": "k1", "GEMINI_API_KEY_2": "k2"}) == (1, 0)
+    assert 用過 == ["k1", "k2"]
+    v = 存["influencer_notes.json"]["影片"][0]
+    assert v["來源"] == "自動收件" and v["股票"][0]["代號"] == "2330"

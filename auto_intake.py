@@ -23,7 +23,9 @@ import engine
 
 台北 = dt.timezone(dt.timedelta(hours=8))
 倉庫 = os.environ.get("GITHUB_REPOSITORY", "gelu27/Stock-lab")
-影片時限秒 = 18 * 60   # 超過這個時間就不再開始新的影片，剩下的下次再做（workflow 上限 30 分鐘）
+影片時限秒 = 30 * 60   # 超過這個時間就不再開始新的影片，剩下的下次再做（workflow 上限 45 分鐘）
+影片逾時秒 = 600       # 長片 Gemini 要 3～5 分鐘才回；11 月只等 240 秒，常常白白逾時
+影片取樣fps = 0.2      # 畫面每 5 秒取一格（聲音全收），81 分鐘直播約 19 萬 token，不會超過每分鐘上限
 sys.stdout.reconfigure(line_buffering=True)   # Actions 上才看得到即時進度
 
 # 與 views/p04_screener.py 的「網紅指令」相同（網站解析器 engine.解析影片整理 吃這個格式）
@@ -40,7 +42,7 @@ sys.stdout.reconfigure(line_buffering=True)   # Actions 上才看得到即時進
 
 
 def _設定():
-    設 = {k: os.environ.get(k, "") for k in ("GEMINI_API_KEY", "GEMINI_MODEL", "GITHUB_TOKEN")}
+    設 = {k: os.environ.get(k, "") for k in ("GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_MODEL", "GITHUB_TOKEN")}
     設 = {k: v for k, v in 設.items() if v}
     設["AI_REPO"] = 倉庫
     return 設
@@ -291,15 +293,83 @@ def 取字幕(vid):
         return None
 
 
+自動格式補充 = ("\n（輸出要求：直接輸出整理結果，不要寫思考過程；不要用 Markdown 符號（# * **）；"
+             "第三段每檔股票只能寫成一行，格式「代號 名稱：看多／看空／中立。理由：…」。）")
+
+
+def 清理整理(文字):
+    """Gemini 有時把思考過程寫在前面、或用 Markdown 粗體：只留最後一份「一、基本資料」之後的正文，去掉 * 與 #。"""
+    文字 = str(文字 or "")
+    i = 文字.rfind("一、基本資料")
+    if i > 0:
+        文字 = 文字[i:]
+    文字 = re.sub(r"\*\*|^#+\s*", "", 文字, flags=re.M)
+    return re.sub(r"^\s*[*]\s+", "", 文字, flags=re.M)
+
+
+def 同集只留一版(待):
+    """同頻道、同一天、標題【】裡相同的影片（例如 60 秒、字幕版、直播三個版本）只整理一版：
+    優先完整版（非 shorts／60秒），省免費額度。其餘回傳給呼叫端記為已看。"""
+    def 核心(標題):
+        m = re.search(r"【([^】]{4,})】", 標題 or "")
+        return m.group(1) if m else None
+    def 短(標題):
+        return bool(re.search(r"shorts|60秒|一分鐘", 標題 or "", re.I))
+    留, 略 = [], []
+    組 = {}
+    for v in 待:
+        k = 核心(v[2])
+        if not k:
+            留.append(v)
+            continue
+        組.setdefault((頻道名.get(v[0], ""), v[3], k), []).append(v)
+    for 們 in 組.values():
+        們 = sorted(們, key=lambda v: 短(v[2]))
+        留.append(們[0])
+        略 += 們[1:]
+    return 留, 略
+
+
+def 併入同日(舊們, v):
+    """influencer_notes 以「頻道＋日期」為一筆：同頻道同一天第二支影片要併進去（股票、條件、標題），不能覆蓋。"""
+    for x in 舊們:
+        if x.get("頻道") == v.get("頻道") and x.get("日期") == v.get("日期"):
+            if v.get("影片") and v["影片"] in str(x.get("影片", "")):
+                return 舊們   # 同一支已收過
+            已 = {(s.get("代號") or s.get("名稱"), s.get("看法")) for s in x.get("股票", [])}
+            x["股票"] = list(x.get("股票", [])) + [s for s in v.get("股票", []) if (s.get("代號") or s.get("名稱"), s.get("看法")) not in 已]
+            x["條件"] = list(x.get("條件", [])) + [c for c in v.get("條件", []) if c not in x.get("條件", [])]
+            x["條件數"] = int(x.get("條件數") or 0) + int(v.get("條件數") or 0)
+            x["紅旗"] = sorted(set(x.get("紅旗", [])) | set(v.get("紅旗", [])))
+            x["查核"] = list(x.get("查核", [])) + list(v.get("查核", []))
+            x["標題"] = "／".join(t for t in (x.get("標題"), v.get("標題")) if t)
+            x["影片"] = " ".join(t for t in (x.get("影片"), v.get("影片")) if t)
+            return 舊們
+    return engine.合併網紅說法(舊們, [v])
+
+
+def _金鑰們(設):
+    return [k for k in (engine.清理金鑰(設.get(n)) if str(設.get(n, "")).strip() else "" for n in ("GEMINI_API_KEY", "GEMINI_API_KEY_2")) if k]
+
+
 def 收影片(設):
-    金鑰 = engine.清理金鑰(設.get("GEMINI_API_KEY"))
-    if not 金鑰:
+    金鑰們 = _金鑰們(設)
+    if not 金鑰們:
         print("沒有 GEMINI_API_KEY，略過影片")
         return 0, 0
     表, 已看影片, 已看檔 = _已看(設)
-    待 = 影片清單(設, 已看影片)[: int(os.environ.get("INTAKE_MAX") or 3)]
-    print(f"待處理影片 {len(待)} 支")
+    待 = 影片清單(設, 已看影片, 略過已整理=True)   # 雲端資料夾已經有人工整理的就不再做
+    待.sort(key=lambda v: 發布排序.get(v[0], v[3]))   # 舊的先做
+    待, 同集 = 同集只留一版(待)
+    if 同集:
+        print(f"同一集的其他版本 {len(同集)} 支不重複整理")
+        已看影片 |= {v[0] for v in 同集}
+    待 = 待[: int(os.environ.get("INTAKE_MAX") or 8)]
+    print(f"待處理影片 {len(待)} 支（金鑰 {len(金鑰們)} 把）")
     if not 待:
+        if 同集:
+            表["影片"] = sorted(已看影片)[-1000:]
+            engine.儲存設定檔(設, "intake_seen.json", 表, "自動收件：同集其他版本")
         return 0, 0
     今 = engine.讀取資料庫(最近天數=7)
     今 = 今[今["date"] == 今["date"].max()]
@@ -307,7 +377,8 @@ def 收影片(設):
     名表 = dict(zip(今["code"], 今["name"]))
     模型 = 設.get("GEMINI_MODEL") or "gemini-flash-latest"
     新, 失敗, 開始, 待人工 = [], 0, time.time(), []
-    for vid, 網址, 標題, 日期 in 待:
+    第幾把 = 0
+    for 序, (vid, 網址, 標題, 日期) in enumerate(待):
         if time.time() - 開始 > 影片時限秒:
             print("已超過時間上限，剩下的影片下次再處理")
             break
@@ -322,37 +393,51 @@ def 收影片(設):
                 素材 = {"text": "以下是這支影片的逐字稿（YouTube 自動字幕，可能有同音錯字，請依上下文修正股票與公司名稱；沒有畫面資訊，第六點請寫「無」）：\n"
                                + 字幕[:200000] + f"\n\n影片標題：{標題}\n影片網址：{網址}"}
             else:
-                素材 = {"file_data": {"file_uri": 網址}}
-            內容 = {"contents": [{"role": "user", "parts": [素材, {"text": 網紅指令}]}],
-                  "generationConfig": {"temperature": 0.2, "maxOutputTokens": 12000,
-                                     "mediaResolution": "MEDIA_RESOLUTION_LOW"}}   # 低解析度：影片用的字數約少 2/3，省額度
-            # 影片很長：不換模型；遇到 429（每分鐘上限）等 65 秒再試一次
-            回應, _ = engine.Gemini呼叫(內容, 金鑰, 模型, 每個試幾次=2, 逾時=240, 換模型=False, 等429秒=65)
+                素材 = {"file_data": {"file_uri": 網址}, "video_metadata": {"fps": 影片取樣fps}}
+            內容 = {"contents": [{"role": "user", "parts": [素材, {"text": 網紅指令 + 自動格式補充}]}],
+                  "generationConfig": {"temperature": 0.2, "maxOutputTokens": 16000,
+                                     "mediaResolution": "MEDIA_RESOLUTION_LOW",   # 低解析度：影片用的字數約少 2/3，省額度
+                                     "thinkingConfig": {"thinkingLevel": "low"}}}
+            回應 = None
+            while 回應 is None:
+                try:
+                    # 影片很長：不換模型；遇到 429（每分鐘上限）等 65 秒再試一次，還是不行就換下一把金鑰
+                    回應, _ = engine.Gemini呼叫(內容, 金鑰們[第幾把], 模型, 每個試幾次=2, 逾時=影片逾時秒, 換模型=False, 等429秒=65)
+                except RuntimeError as e:
+                    if "額度" in str(e) and 第幾把 + 1 < len(金鑰們):
+                        第幾把 += 1
+                        print(f"  第 {第幾把} 把金鑰額度用完，改用下一把", flush=True)
+                        continue
+                    raise
             候選 = (回應.json().get("candidates") or [{}])[0]
-            文字 = "".join(p.get("text", "") for p in (候選.get("content") or {}).get("parts", [])).strip()
+            文字 = 清理整理("".join(p.get("text", "") for p in (候選.get("content") or {}).get("parts", [])
+                                 if not p.get("thought")).strip())
             v = engine.解析影片整理(文字, 名稱表)
             if not v:
                 raise RuntimeError("解析不出「三、提到的股票」")
-            v["標題"] = v.get("標題") or 標題
-            v["日期"] = v.get("日期") or 日期
+            v["頻道"] = 頻道名.get(vid) or v.get("頻道")   # 用 RSS 的頻道全名，和雲端整理的名稱一致
+            v["日期"] = 日期 or v.get("日期")             # 用 YouTube 發布日（Gemini 偶爾把年份看錯）
+            v["標題"] = 標題 or v.get("標題")
             v["影片"] = 網址
+            v["來源"] = "自動收件"
             v["查核"] = engine.初步查核網紅(v, 名表)
             新.append(v)
             已看影片.add(vid)
             # 每支做完就存檔：中途被截斷也不會白做
-            engine.儲存網紅說法(設, engine.合併網紅說法(engine.讀取網紅說法(設), [v]))
-            表["影片"] = sorted(已看影片)[-500:]
+            engine.儲存網紅說法(設, 併入同日(engine.讀取網紅說法(設), v))
+            表["影片"] = sorted(已看影片)[-1000:]
             engine.儲存設定檔(設, "intake_seen.json", 表, f"自動收件：影片 {vid}")
             print(f"  完成（{time.time() - t0:.0f} 秒，{len(v['股票'])} 檔股票）", flush=True)
         except Exception as e:
             失敗 += 1
             print(f"  失敗（{time.time() - t0:.0f} 秒）：{e!r}", flush=True)
             待人工.append(f"{標題[:30]} {網址}")
-            if "額度" in str(e):   # 額度用完，後面的影片只會一樣失敗，直接列給人工處理
-                待人工.extend(f"{t[2][:30]} {t[1]}" for t in 待[待.index((vid, 網址, 標題, 日期)) + 1:])
+            if "額度" in str(e):   # 金鑰都用完，後面的影片只會一樣失敗，直接列給人工處理
+                待人工.extend(f"{t[2][:30]} {t[1]}" for t in 待[序 + 1:])
                 print("額度用完，剩下的影片改列人工清單", flush=True)
                 break
-    if 新 or 失敗:
+    print(f"本次完成 {len(新)} 支、失敗 {失敗} 支；剩下的影片會出現在下一次 LINE 新片提醒")
+    if (新 or 失敗) and os.environ.get("INTAKE_LINE") == "1":   # 預設不另外推播，省 LINE 額度
         旗 = [f"{v['頻道']} {v['日期']}：" + "；".join(v["查核"]) for v in 新 if v["查核"]]
         _通知(f"🎬 自動收到 {len(新)} 支網紅影片摘要" + (f"（{失敗} 支失敗）" if 失敗 else "")
             + ("\n🚩 初步查核：\n" + "\n".join(旗) if 旗 else "")
