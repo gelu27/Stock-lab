@@ -160,7 +160,7 @@ def 預估EPS區(r, 代號=None):
     分歧 = g("預估分歧%")
     卡們 = [
         卡片(f"{年} 預估 EPS", 數(g("預估EPS今年")), f"{int(g('預估來源數') or 0)} 個來源" +
-             (f"，兩源差 {分歧:.0f}%" if pd.notna(分歧) else ""), 紅 if pd.notna(分歧) and 分歧 > engine.預估分歧門檻 else "#EDEDED"),
+             (f"，來源差 {分歧:.0f}%" if pd.notna(分歧) else ""), 紅 if pd.notna(分歧) and 分歧 > engine.預估分歧門檻 else "#EDEDED"),
         卡片(f"{年} 預估本益比", 數(g("預估本益比"), "{:.1f}", " 倍"), f"近四季本益比 {數(r['本益比'], '{:.1f}')} 倍"),
         卡片(f"{年 + 1} 預估 EPS", 數(g("預估EPS明年")), f"成長 {數(g('明年EPS成長%'), '{:+.1f}', '%')}",
              漲跌色(g("明年EPS成長%") if pd.notna(g("明年EPS成長%")) else 0)),
@@ -186,15 +186,16 @@ def 預估EPS區(r, 代號=None):
         卡們.append(卡片("跟上一份比", f"{修:+.1f}%", f"{pd.Timestamp(g('前期資料日')):%m/%d} 是 {數(g('前期預估EPS今年'))}" +
                          (f"，明年 {g('明年預估修正%'):+.1f}%" if pd.notna(g("明年預估修正%")) else ""), 漲跌色(修)))
     卡片格(卡們)
-    表 = pd.DataFrame({"來源": ["A", "B", "Vera（只含本業）"],
-                       f"{年} EPS": [g("預估A今年"), g("預估B今年"), g("預估Vera今年")],
-                       f"{年 + 1} EPS": [g("預估A明年"), g("預估B明年"), np.nan]})
+    人 = g("預估Y人數")
+    表 = pd.DataFrame({"來源": ["A", "B", "Yahoo 分析師共識" + (f"（{int(人)} 位）" if pd.notna(人) and 人 > 0 else ""), "Vera（只含本業）"],
+                       f"{年} EPS": [g("預估A今年"), g("預估B今年"), g("預估Y今年"), g("預估Vera今年")],
+                       f"{年 + 1} EPS": [g("預估A明年"), g("預估B明年"), g("預估Y明年"), np.nan]})
     表[f"{年} 本益比"] = (r["收盤"] / 表[f"{年} EPS"]).where(表[f"{年} EPS"] > 0)
     表[f"{年 + 1} 本益比"] = (r["收盤"] / 表[f"{年 + 1} EPS"]).where(表[f"{年 + 1} EPS"] > 0)
     表 = 表.dropna(subset=[f"{年} EPS", f"{年 + 1} EPS"], how="all")
     if 代號 is not None:
         前瞻區間比較(代號, r, g("預估EPS明年"), 年 + 1)
-    with st.expander("三個來源的數字"):
+    with st.expander("各來源的數字"):
         表格(表.style.format({c: "{:.2f}" for c in 表.columns if "EPS" in c} | {c: "{:.1f}" for c in 表.columns if "本益比" in c},
                             na_rep="—"), hide_index=True, width="stretch")
     提醒 = []
@@ -206,9 +207,10 @@ def 預估EPS區(r, 代號=None):
         st.warning(文)
     if 日 < 最新日 - pd.Timedelta(days=45):
         st.warning(f"預估資料是 {日:%m/%d} 的，已超過 45 天，可能沒反映最新財報。")
-    st.caption("預估 EPS 來自使用者匯出的全市場預估。A、B 是法人常用的來源，網站用兩者的中位數當共識（含業外，跟財報 EPS 同口徑）；"
+    st.caption("預估 EPS：A、B 是使用者匯出的法人常用來源，Yahoo 是 Yahoo 財經的分析師共識（約每週自動更新一次）；"
+               "網站用有資料來源的中位數當共識（含業外，跟財報 EPS 同口徑）；"
                "Vera 是 AI 角色，只預估本業（業內），所以不納入共識、也不跟已公布的累計 EPS 比，另列「本業 EPS」與「業外約占多少」"
-               "（共識與本業的差）。預估本益比每天用最新收盤重算；預估 EPS 要等使用者上傳新的一份才會更新。"
+               "（共識與本業的差）。預估本益比每天用最新收盤重算；A、B、Vera 要等使用者上傳新的一份才會更新。"
                "財報進度＝今年已公布累計 EPS ÷ 全年預估，跟過去三年同一季累計占全年的比例比，超前 8 個百分點以上＝優於預期、"
                "落後 8 個百分點以上＝低於預期（預估如果已經反映最新一季，就只是看後面幾季的難度）。")
 

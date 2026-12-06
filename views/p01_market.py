@@ -647,7 +647,7 @@ def 族群排行(族群, 期間, 來源):
             st.caption("營收：近 3 個月營收年增 20% 以上＝📈 有營收；0 以下＝💭 還在做夢（題材還沒變成營收）。")
     if "預估本益比" in 表.columns:
         st.caption("族群預估本益比＝族群裡有正的預估 EPS 的股票，合計市值 ÷ 合計預估獲利（大型股影響較大，虧損股不算）。"
-                   "預估 EPS 是使用者上傳的全市場預估（A、B 兩源中位數）。")
+                   "預估 EPS 是全市場預估共識（A、B 匯出檔＋Yahoo 分析師共識的中位數）。")
 
 
 @st.cache_resource(max_entries=1, show_spinner=False)
@@ -1405,7 +1405,7 @@ def 網紅1119區():
                  column_config={"收盤": st.column_config.NumberColumn(format="%.1f"), "明年EPS": st.column_config.NumberColumn(format="%.2f"),
                                 "原本益比": st.column_config.NumberColumn(format="%.1f"), "打折後本益比": st.column_config.NumberColumn(format="%.1f")})
             st.caption("來源：網紅提出「機構現在只看 2027 預估獲利，保守起見打 8 折」，打折後本益比仍在 20 倍以下的，被視為再修正空間有限的一線龍頭。"
-                       "這裡 EPS 用你上傳的預估檔（A、B 兩源中位數），不是網紅的資料；名單是網紅提到的 18 檔，不代表全市場。"
+                       "這裡 EPS 用預估共識（A、B 匯出檔＋Yahoo 分析師共識的中位數），不是網紅的資料；名單是網紅提到的 18 檔，不代表全市場。"
                        "資金面壓力大時，本益比低不等於會馬上止跌，只代表「估值保護」比較多。")
     with st.expander("🕯️ 大盤落底五訊號：今天亮了幾個？（投顧分析師常用的 5 項）"):
         K = 指數K線("TAIEX", _版本)
@@ -1778,7 +1778,7 @@ def 預估估值區(K):
             倍 = b.number_input("目標預估本益比", min_value=5.0, value=12.0, step=0.5, key="目標本益比")
             點 = engine.點位本益比換算(現, 估["明年"]["本益比"], 目標本益比=倍)
             b.caption(f"明年共識 EPS 不變，{倍:.1f} 倍對應加權約 **{點:,.0f}**。")
-            st.caption("預估 EPS＝網站預估 EPS 檔裡 A、B 兩個法人常用來源的中位數（04「📐 預估 EPS」可上傳新的）；"
+            st.caption("預估 EPS＝A、B 兩個法人常用來源（匯出檔）與 Yahoo 分析師共識的中位數（04「📐 預估 EPS」可上傳新的）；"
                        "大盤預估本益比＝上市股票（不含 ETF、只算預估 EPS > 0 的）總市值 ÷ 總預估獲利。"
                        "「便宜」是建立在明年 EPS 不下修上：明年共識比今年再成長約 3 成，若景氣放緩被下修，倍數會一起變高。")
         if len(本) and "半導體相對" in 本.columns:

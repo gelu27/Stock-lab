@@ -87,3 +87,5 @@ jobs:
         run: python tests/test_dec04.py
       - name: 財報進度優於／低於預期、庫存自選股行事曆、投資論點追蹤、晨報三段式
         run: python tests/test_dec06.py
+      - name: 12/06：預估 EPS 加 Yahoo 共識、AI 免費備援、整月才刪舊資料
+        run: pip install -q pytest && python -m pytest -q tests/test_dec06b.py

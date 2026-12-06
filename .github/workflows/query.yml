@@ -32,6 +32,9 @@ jobs:
           LINE_TOKEN: ${{ secrets.LINE_TOKEN }}
           LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}   # 免費備援：另一個 Google 專案的金鑰（可不設）
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}           # 免費備援：Groq（可不設）
+          GROQ_MODEL: ${{ secrets.GROQ_MODEL }}
           GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
           GEMINI_SEARCH: ${{ secrets.GEMINI_SEARCH }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

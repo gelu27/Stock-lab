@@ -283,7 +283,7 @@ def AI報告(代號, r, 全, 設定, 公司=None, 新聞=None):
         內文, 建議 = engine.拆解AI建議(上次["內容"])
         return 內文, 上次.get("建議") or 建議 or {}, 上次["時間"], False
     金鑰 = 設定.get("GEMINI_API_KEY")
-    if not 金鑰:
+    if not (金鑰 or 設定.get("GEMINI_API_KEY_2") or 設定.get("GROQ_API_KEY")):
         if 上次:
             內文, 建議 = engine.拆解AI建議(上次["內容"])
             return 內文, 上次.get("建議") or 建議 or {}, 上次["時間"], False
@@ -302,10 +302,26 @@ def AI報告(代號, r, 全, 設定, 公司=None, 新聞=None):
             摘要 += "\n\n" + 補
     except Exception as e:
         print("回饋摘要失敗：", repr(e))
-    文字, 來源 = engine.AI分析Gemini(代號, r["名稱"], 摘要, 金鑰, 模型,
-                                 搜尋=str(設定.get("GEMINI_SEARCH", "")).lower() == "true")
+    引擎, 文字, 來源, 錯 = "Gemini（LINE 查詢）", "", [], None
+    if 金鑰:
+        try:
+            文字, 來源 = engine.AI分析Gemini(代號, r["名稱"], 摘要, 金鑰, 模型,
+                                         搜尋=str(設定.get("GEMINI_SEARCH", "")).lower() == "true")
+        except Exception as e:
+            print("Gemini 失敗，改用免費備援：", repr(e))
+            錯 = e
+    if not 文字:
+        try:  # 免費備援：Gemini 備用金鑰（另一個專案的免費額度）→ Groq 免費方案
+            文字, 模型 = engine.AI分析備援(代號, r["名稱"], 摘要, 設定)
+            引擎 = "免費備援（LINE 查詢）"
+        except Exception as e:
+            print("免費備援也失敗：", repr(e))
+            if 上次:  # 退回最近一份舊報告（LINE 會標出時間）
+                內文, 建議 = engine.拆解AI建議(上次["內容"])
+                return 內文, 上次.get("建議") or 建議 or {}, 上次["時間"] + "，AI 暫時無法使用，先附舊報告", False
+            raise RuntimeError(f"AI 暫時無法使用（{str(錯 or e)[:80]}）") from e
     時間 = dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).strftime("%Y-%m-%d %H:%M")
-    新 = {"時間": 時間, "資料日期": 資料日, "收盤": float(r["收盤"]), "引擎": "Gemini（LINE 查詢）", "模型": 模型,
+    新 = {"時間": 時間, "資料日期": 資料日, "收盤": float(r["收盤"]), "引擎": 引擎, "模型": 模型,
          "內容": 文字, "來源": 來源, "提示版本": engine.個股提示版本()}
     try:
         engine.儲存AI紀錄(代號, 新, 設定, 取代=取代)
@@ -503,15 +519,35 @@ def 上傳預覽圖(檔名, 圖, 權杖):
     return f"https://raw.githubusercontent.com/{倉庫}/{預覽分支}/line/{檔名}"
 
 
+def 規則判讀文字(代號, r, 原因=""):
+    """AI 全部失敗時的替代：網站規則計分的利多、利空（不用 AI，一定有）。"""
+    判 = engine.規則判讀(r)
+    行們 = [f"🧮 {代號} {r.get('名稱', '')} 規則判讀（AI 暫時無法使用，先用規則計分代替）",
+           f"綜合 {判['分數']:+d} 分，{判['看法']}"]
+    if 判["利多"]:
+        行們.append("🔺 " + "；".join(判["利多"][:5]))
+    if 判["利空"]:
+        行們.append("🔻 " + "；".join(判["利空"][:5]))
+    if 原因:
+        行們.append(f"（AI 失敗原因：{原因[:100]}；額度通常台灣時間下午 4 點左右重置，之後再查一次就會有 AI 分析）")
+    return "\n".join(行們)[:4900]
+
+
 def 完整報告(代號, r, 全, 設定):
     """AI＋PDF＋預覽圖。回傳要傳到 LINE 的訊息清單（每一則是 LINE message object）。"""
     公司 = 公司資料(代號)
     公司["AI介紹"] = AI公司介紹文字(代號, 設定)
     新聞 = 近期新聞(代號, r["名稱"], 筆數=8)
-    內文, 建議, 時間, 新寫 = AI報告(代號, r, 全, 設定, 公司, 新聞)
     訊息 = []
+    try:
+        內文, 建議, 時間, 新寫 = AI報告(代號, r, 全, 設定, 公司, 新聞)
+    except Exception as e:  # AI 全部失敗也沒有舊報告：先給規則判讀，PDF 照做
+        print("AI 報告失敗：", repr(e))
+        內文, 建議, 時間, 新寫 = None, {}, None, False
+        訊息.append({"type": "text", "text": 規則判讀文字(代號, r, str(e))})
     if 內文 or 建議:
-        訊息.append({"type": "text", "text": (f"🧠 {代號} {r['名稱']} AI 分析（{時間}{'，新產生' if 新寫 else '，沿用今天的報告'}）\n"
+        說明 = "，新產生" if 新寫 else ("" if "舊報告" in str(時間) else "，沿用今天的報告")
+        訊息.append({"type": "text", "text": (f"🧠 {代號} {r['名稱']} AI 分析（{時間}{說明}）\n"
                                              + AI結論(內文, 建議, 目標價提醒(建議, r, 全)))[:4900]})
     pdf = 產生PDF(代號, r, 全, 建議, 內文, 時間, 公司, 新聞)
     權杖 = engine.清理金鑰(設定.get("GITHUB_TOKEN"))

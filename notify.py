@@ -37,6 +37,8 @@ import requests
 台北 = dt.timezone(dt.timedelta(hours=8))
 
 
+免費備援鍵 = ("GEMINI_API_KEY_2", "GROQ_API_KEY", "GROQ_MODEL")   # Gemini 失敗時的免費備援（engine.免費AI備援）
+
 def _gh標頭():
     權杖 = os.environ.get("GITHUB_TOKEN", "")
     return {"Authorization": f"Bearer {權杖}", "Accept": "application/vnd.github+json"} if 權杖 else {}
@@ -1539,10 +1541,10 @@ def 大盤解讀(模式):
     """AI 大盤解讀：整理網站同一套大盤數據＋即時國際行情，請 AI 寫成白話解讀，存到 ai-reports 分支 briefs.json 並傳 LINE。"""
     import re
     import engine
-    設定 = {k: os.environ.get(k, "") for k in ("GEMINI_API_KEY", "GEMINI_MODEL", "ANTHROPIC_API_KEY", "AI_MODEL", "GITHUB_TOKEN")}
+    設定 = {k: os.environ.get(k, "") for k in ("GEMINI_API_KEY", "GEMINI_MODEL", "ANTHROPIC_API_KEY", "AI_MODEL", "GITHUB_TOKEN") + 免費備援鍵}
     設定 = {k: v for k, v in 設定.items() if v}
     設定["AI_REPO"] = 倉庫
-    if not (設定.get("GEMINI_API_KEY") or 設定.get("ANTHROPIC_API_KEY")):
+    if not any(設定.get(k) for k in ("GEMINI_API_KEY", "ANTHROPIC_API_KEY") + 免費備援鍵[:2]):
         print("沒有設定 GEMINI_API_KEY 或 ANTHROPIC_API_KEY，略過 AI 大盤解讀")
         return
     現在 = dt.datetime.now(台北)
@@ -1700,7 +1702,7 @@ def 個股查詢(問, 完整=True):
                       + feedback.LINE網紅記分短句([c for c, _ in 說]))
     except Exception as e:
         print("網紅失敗：", repr(e))
-    設定 = {k: os.environ.get(k, "") for k in ("GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_SEARCH", "GITHUB_TOKEN")}
+    設定 = {k: os.environ.get(k, "") for k in ("GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_SEARCH", "GITHUB_TOKEN") + 免費備援鍵}
     設定 = {k: v for k, v in 設定.items() if v}
     設定["AI_REPO"] = 倉庫
     要完整 = 完整 and 今 is not None
