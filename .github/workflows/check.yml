@@ -85,3 +85,5 @@ jobs:
         run: python tests/test_nov26.py
       - name: 兩大報 1204：連續創高月數、報紙點名股與資料對照
         run: python tests/test_dec04.py
+      - name: 12/06：預估 EPS 加 Yahoo 共識、AI 免費備援、整月才刪舊資料
+        run: pip install -q pytest && python -m pytest -q tests/test_dec06.py
