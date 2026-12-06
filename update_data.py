@@ -2046,12 +2046,108 @@ def main():
     except Exception as 錯誤:
         print(f"補融資 失敗：{錯誤}")
 
-    # 刪掉超過保留年限的舊資料
-    for 子 in ("prices", "chips"):
+    # 刪掉超過保留年限的舊資料：整個月份都過期才刪（連同整併好的月檔）。
+    # 以前逐日刪，最舊那個月每天少一天，月檔就每天重寫一次（約 1.5MB／天），讓 git 歷史一直變大。
+    if not 參數.start:
+        刪除過期月份(第一天.strftime("%Y-%m"))
+
+
+
+def 刪除過期月份(保留起月, 子資料夾們=("prices", "chips")):
+    """刪掉 保留起月（YYYY-MM）以前的每日檔與 data/monthly 月檔。保留起月本身整個月留著，
+    所以資料最多比保留年限多不到一個月，但已結束的月份不會再被改寫。"""
+    for 子 in 子資料夾們:
         for 檔案 in (資料夾 / 子).glob("*/*.csv.gz"):
-            if 檔案.name[:8] < 第一天.strftime("%Y%m%d") and not 參數.start:
+            if 檔案.parent.name < 保留起月:
+                檔案.unlink()
+        for 夾 in (資料夾 / 子).glob("*"):
+            if 夾.is_dir() and 夾.name < 保留起月 and not any(夾.iterdir()):
+                夾.rmdir()
+        for 檔案 in (資料夾 / "monthly").glob(f"{子}_*.parquet"):
+            if 檔案.stem[-7:] < 保留起月:
                 檔案.unlink()
 
+
+# ---------- 預估 EPS（Yahoo 財經的分析師共識，免費、每週自動抓一次） ----------
+def _Yahoo預估一檔(代號, 市場):
+    """回傳 {年度: (平均預估 EPS, 分析師人數)}，只取今年度（0y）和下一年度（+1y）。
+    用 yfinance 的連線（它會處理 Yahoo 要的 cookie／crumb），讀 earningsTrend 才拿得到每個期間的年度（endDate）。"""
+    from yfinance.data import YfData
+
+    符號 = f"{代號}.{'TWO' if 市場 == '上櫃' else 'TW'}"
+    網址 = f"https://query2.finance.yahoo.com/v10/finance/quoteSummary/{符號}"
+    j = YfData().get_raw_json(網址, params={"modules": "earningsTrend"})
+    結果 = {}
+    for x in (((j.get("quoteSummary") or {}).get("result") or [{}])[0].get("earningsTrend") or {}).get("trend", []):
+        if x.get("period") not in ("0y", "+1y") or not x.get("endDate"):
+            continue
+        估 = x.get("earningsEstimate") or {}
+        均 = (估.get("avg") or {}).get("raw")
+        人 = (估.get("numberOfAnalysts") or {}).get("raw")
+        if 均 is not None:
+            結果[int(x["endDate"][:4])] = (round(float(均), 2), int(人 or 0))
+    return 結果
+
+
+def 抓預估EPS(間隔天數=6, 強制=False, 最多分鐘=20):
+    """全市場普通股的 Yahoo 分析師預估 EPS（欄位 Y_年、Y人數_年），併進最新一份預估快照（A、B、Vera 沿用使用者上次匯出的值）
+    另存成 data/forecast/eps_forecast_今天.csv。上一份有 Y 欄的快照不到 間隔天數 天就不抓。回傳新檔路徑或 None。"""
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    夾 = 資料夾 / "forecast"
+    夾.mkdir(exist_ok=True)
+    快照們 = sorted(夾.glob("eps_forecast_*.csv"))
+    今天 = dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).date()
+    for f in reversed(快照們):
+        if any(c.startswith("Y_") for c in pd.read_csv(f, nrows=0).columns):
+            上次 = dt.date(int(f.stem[-8:-4]), int(f.stem[-4:-2]), int(f.stem[-2:]))
+            if not 強制 and (今天 - 上次).days < 間隔天數:
+                print(f"預估 EPS：上次 {上次} 才抓過，略過")
+                return None
+            break
+    最新價 = sorted((資料夾 / "prices").glob("*/*.csv.gz"))[-1]
+    股 = pd.read_csv(最新價, dtype={"code": str}, usecols=["market", "code"])
+    股 = 股[股["code"].str.fullmatch(r"[1-9]\d{3}")].drop_duplicates("code")
+    開始 = time.time()
+
+    def 一檔(列):
+        if time.time() - 開始 > 最多分鐘 * 60:
+            return 列[0], None
+        for 次 in range(3):
+            try:
+                return 列[0], _Yahoo預估一檔(*列)
+            except Exception as e:
+                if "404" in str(e) or "Not Found" in str(e):
+                    return 列[0], {}
+                time.sleep(2 * (次 + 1))
+        return 列[0], None
+
+    with ThreadPoolExecutor(6) as 池:
+        結果 = dict(池.map(一檔, 股[["code", "market"]].itertuples(index=False, name=None)))
+    失敗 = sum(v is None for v in 結果.values())
+    有 = {c: v for c, v in 結果.items() if v}
+    print(f"預估 EPS：{len(股)} 檔，Yahoo 有預估 {len(有)} 檔，失敗 {失敗} 檔，{time.time() - 開始:.0f} 秒")
+    if len(有) < 100 or 失敗 > len(股) * 0.3:
+        print("預估 EPS：抓到太少或失敗太多（可能被 Yahoo 擋），這次不存")
+        return None
+    列們 = []
+    for c, v in 有.items():
+        列 = {"code": c}
+        for 年, (均, 人) in v.items():
+            列[f"Y_{年}"], 列[f"Y人數_{年}"] = 均, 人
+        列們.append(列)
+    新 = pd.DataFrame(列們)
+    if 快照們:  # 沿用最新一份的 A、B、Vera（使用者匯出的），Y 換成這次抓的
+        舊 = pd.read_csv(快照們[-1], dtype={"code": str})
+        舊 = 舊[["code"] + [c for c in 舊.columns if c.split("_")[0] in ("A", "B", "Vera")]]
+        新 = 舊.merge(新, on="code", how="outer")
+    年們 = sorted({c.split("_")[1] for c in 新.columns if "_" in c})
+    欄 = ["code"] + [f"{來}_{年}" for 年 in 年們 for 來 in ("A", "B", "Vera", "Y", "Y人數") if f"{來}_{年}" in 新.columns]
+    目標 = 夾 / f"eps_forecast_{今天:%Y%m%d}.csv"
+    新[欄].sort_values("code").to_csv(目標, index=False)
+    print(f"預估 EPS：存成 {目標.name}")
+    return 目標
 
 # ---------- 0050 成分股（網站「0050 跌深榜」用；抓不到就用上市市值前 50 大近似） ----------
 def _找代號列(物):
