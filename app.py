@@ -606,7 +606,27 @@ a.cardlink:hover .card, a.cardlink:active .card {{ border-color: var(--line2) !i
 .chk i.g1 {{ color: #B9CDF5; }}
 ::-webkit-scrollbar-thumb {{ background: #2C3440; border-radius: 3px; }}
 :focus-visible {{ outline: 2px solid var(--acc); outline-offset: 2px; }}
-@media (prefers-reduced-motion: reduce) {{ .ticker .tr, .skel .sk {{ animation: none !important; }} }}
+/* 少量科技感：淡藍圖紙格線（往下漸隱）、卡片上緣光線、標題光條、選中項微光；全部低亮度，不搶數字 */
+.stApp::before {{ content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background: linear-gradient(rgba(127,166,240,.065) 1px, transparent 1px) 0 0 / 100% 56px,
+                linear-gradient(90deg, rgba(127,166,240,.05) 1px, transparent 1px) 0 0 / 56px 100%;
+    -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,.35) 45%, transparent 85%);
+            mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,.35) 45%, transparent 85%); }}
+.hero {{ position: relative; }}
+.hero::after {{ display: block !important; content: ""; position: absolute; left: 0; bottom: 0; width: 260px; height: 2px; right: auto; top: auto;
+    border: 0; transform: none; opacity: 1; background: linear-gradient(90deg, var(--acc), transparent); box-shadow: 0 0 10px rgba(127,166,240,.6); }}
+.hero .sub::before {{ content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--acc);
+    box-shadow: 0 0 8px var(--acc); margin-right: 8px; vertical-align: 1px; animation: pulse 3s ease-in-out infinite; }}
+@keyframes pulse {{ 0%, 100% {{ opacity: 1; }} 50% {{ opacity: .35; }} }}
+.sec::before {{ box-shadow: 0 0 8px rgba(127,166,240,.55); }}
+.card::before {{ display: block; content: ""; position: absolute; left: 12px; right: 40%; top: -1px; height: 1px;
+    background: linear-gradient(90deg, rgba(127,166,240,.7), transparent); }}
+a.cardlink:hover .card, a.cardlink:active .card {{ border-color: rgba(127,166,240,.45) !important; box-shadow: 0 0 0 1px rgba(127,166,240,.08), 0 0 18px rgba(127,166,240,.12); }}
+[data-testid="stButtonGroup"] button[aria-checked="true"], [data-testid="stButtonGroup"] button[kind$="Active"] {{ box-shadow: 0 0 10px rgba(127,166,240,.22) !important; }}
+.stTabs [aria-selected="true"] {{ text-shadow: 0 0 10px rgba(127,166,240,.45); }}
+.menu a.on, .bnav a.on svg {{ filter: drop-shadow(0 0 5px rgba(127,166,240,.55)); }}
+[data-testid="stMainBlockContainer"] {{ position: relative; z-index: 1; }}
+@media (prefers-reduced-motion: reduce) {{ .ticker .tr, .skel .sk, .hero .sub::before {{ animation: none !important; }} }}
 </style>
 """, unsafe_allow_html=True)
 
@@ -736,7 +756,7 @@ body [class*="st-key-rpt"] [data-testid="stMarkdownContainer"] table :is(td, th)
 .hero {{ background: none !important; border: 0 !important; border-bottom: 1px solid var(--line) !important; }}
 .bnav {{ background: rgba(13,16,21,.96); border-top: 1px solid var(--line); }}
 .bnav a {{ color: #8C94A0 !important; }} .bnav details.more summary {{ color: #8C94A0; }}
-.bnav a.on svg {{ filter: none; }}
+.bnav a.on svg {{ filter: drop-shadow(0 0 5px rgba(127,166,240,.55)); }}
 .bnav .sheet {{ background: rgba(20,25,32,.98); border-color: var(--line2); box-shadow: 0 -8px 30px rgba(0,0,0,.5); }}
 .bnav .sheet a {{ background: var(--panel); border-color: var(--line); }}
 .must div {{ background: var(--panel) !important; }}
