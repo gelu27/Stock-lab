@@ -124,9 +124,9 @@ if not st.session_state.get("_主畫面圖示"):
       d.title = "台股觀測站";
       meta("apple-mobile-web-app-title", "台股觀測");
       meta("apple-mobile-web-app-capable", "yes");
-      meta("theme-color", "#0D1015");
+      meta("theme-color", "#05070A");
       const m = {name: "台股觀測站", short_name: "台股觀測", start_url: top.location.href, display: "standalone",
-                 background_color: "#0D1015", theme_color: "#0D1015",
+                 background_color: "#05070A", theme_color: "#05070A",
                  icons: [{src: b + "icon-192.png", sizes: "192x192", type: "image/png", purpose: "any maskable"},
                          {src: b + "icon-512.png", sizes: "512x512", type: "image/png", purpose: "any maskable"}]};
       const e2 = d.createElement("link"); e2.rel = "manifest"; e2.href = URL.createObjectURL(new Blob([JSON.stringify(m)], {type: "application/manifest+json"})); h.appendChild(e2);
@@ -184,9 +184,9 @@ st.plotly_chart = _圖表
 紅 = "#F2495C"   # 台股習慣：紅漲
 綠 = "#1DB77F"   # 綠跌
 灰 = "#7D8592"
-墨 = "#0D1015"   # 頁面底色
-面 = "#141920"   # 卡片
-線 = "#242B35"   # 細框線
+墨 = "#05070A"   # 頁面底色
+面 = "#0B0F15"   # 卡片
+線 = "#1A2431"   # 細框線
 字 = "#ECE8E1"   # 主要文字（暖白）
 
 # 所有 Plotly 圖共用同一套外觀（各頁 template="plotly_dark" 也會套到）：透明底、淡格線、窄體數字、避開紅綠的系列色
@@ -196,11 +196,11 @@ if not hasattr(pio, "_原暗色"):
 _圖樣 = go.layout.Template(pio._原暗色)
 _圖樣.layout.update(
     paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-    font=dict(family="Barlow Semi Condensed, Noto Sans TC, sans-serif", color="#B8BDC6", size=14),
+    font=dict(family="Barlow Semi Condensed, Noto Sans TC, sans-serif", color="#C3C8D0", size=16),
     colorway=["#40C4FF", "#E0B45C", "#B49CF2", "#7C9CFF", "#E592BC", "#9AA3B0", "#C9D27A", "#F09A6B"],
-    hoverlabel=dict(bgcolor="#1A2029", bordercolor="#313A47", font=dict(color=字)),
-    xaxis=dict(gridcolor="#1C222B", linecolor="#2A323D", zerolinecolor="#2A323D"),
-    yaxis=dict(gridcolor="#1C222B", linecolor="#2A323D", zerolinecolor="#2A323D"),
+    hoverlabel=dict(bgcolor="#0B1420", bordercolor="#40C4FF", font=dict(color=字)),
+    xaxis=dict(gridcolor="rgba(64,196,255,.08)", linecolor="#22303F", zerolinecolor="#22303F"),
+    yaxis=dict(gridcolor="rgba(64,196,255,.08)", linecolor="#22303F", zerolinecolor="#22303F"),
 )
 pio.templates["plotly_dark"] = _圖樣
 pio.templates.default = "plotly_dark"
@@ -531,7 +531,7 @@ svg.spark {{ flex: 0 0 auto; align-self: center; margin-left: auto; }}
 .chk i.g3 {{ color: #555; }}
 @media (max-width: 640px) {{ .tri .tc strong {{ font-size: 17px; }} .tri .tc {{ padding: 8px 7px; }} .chk {{ grid-template-columns: 1fr; }} }}
 /* ===== 質感層（夜間看盤室）：墨藍底、細框、宋體標題、窄體數字；不發光、不閃爍 ===== */
-:root {{ --ink: {墨}; --panel: {面}; --line: {線}; --line2: #313A47; --text: {字}; --mute: #8C94A0; --acc: {青}; }}
+:root {{ --ink: {墨}; --panel: {面}; --line: {線}; --line2: #2A3747; --text: {字}; --mute: #8C94A0; --acc: {青}; }}
 .stApp {{ background: radial-gradient(1100px 420px at 18% -160px, rgba(64,196,255,.10), transparent 70%), var(--ink) !important; color: var(--text); }}
 [data-testid="stHeader"] {{ background: transparent !important; }}
 [data-testid="stSidebar"] {{ background: #0A0D11; border-right: 1px solid var(--line); }}
@@ -612,8 +612,8 @@ a.cardlink:hover .card, a.cardlink:active .card {{ border-color: var(--line2) !i
     radial-gradient(700px 400px at 100% 0%, rgba(124,156,255,.08), transparent 70%),
     var(--ink) !important; }}
 .stApp::before {{ content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
-    background: linear-gradient(rgba(64,196,255,.09) 1px, transparent 1px) 0 0 / 100% 48px,
-                linear-gradient(90deg, rgba(64,196,255,.07) 1px, transparent 1px) 0 0 / 48px 100%;
+    background: linear-gradient(rgba(64,196,255,.12) 1px, transparent 1px) 0 0 / 100% 48px,
+                linear-gradient(90deg, rgba(64,196,255,.09) 1px, transparent 1px) 0 0 / 48px 100%;
     -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,.55) 55%, rgba(0,0,0,.25) 100%);
             mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,.55) 55%, rgba(0,0,0,.25) 100%); }}
 [data-testid="stMainBlockContainer"] {{ position: relative; z-index: 1; }}
@@ -632,7 +632,7 @@ a.cardlink:hover .card, a.cardlink:active .card {{ border-color: var(--line2) !i
 .sec::after {{ display: block; content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px;
     background: linear-gradient(90deg, var(--acc), rgba(64,196,255,.25) 40%, var(--line) 75%); box-shadow: 0 0 8px rgba(64,196,255,.35); }}
 /* 卡片：帶一點藍的面板、上緣光線、四角角框 */
-.card {{ background: linear-gradient(180deg, rgba(22,34,46,.95), rgba(16,21,28,.95)) !important; border-color: rgba(64,196,255,.18) !important; }}
+.card {{ background: linear-gradient(180deg, rgba(10,22,34,.96), rgba(6,10,15,.96)) !important; border-color: rgba(64,196,255,.18) !important; }}
 .card::before {{ display: block; content: ""; position: absolute; left: 0; right: 30%; top: -1px; height: 1px;
     background: linear-gradient(90deg, rgba(64,196,255,.9), transparent); box-shadow: 0 0 8px rgba(64,196,255,.5); }}
 .card::after {{ display: block; content: ""; position: absolute; inset: -1px; pointer-events: none; border-radius: 10px;
@@ -650,32 +650,63 @@ a.cardlink:hover .card, a.cardlink:active .card {{ border-color: rgba(64,196,255
 .menu a.on, .bnav a.on svg {{ filter: drop-shadow(0 0 6px rgba(64,196,255,.75)); }}
 .ticker {{ background: linear-gradient(90deg, transparent, rgba(64,196,255,.06), transparent) !important; border-color: rgba(64,196,255,.2) !important; }}
 /* ===== 文字放大一階（只套電腦版；手機版在手機CSS 另外放大） ===== */
+/* 科技感（第三版加碼）：刊頭掃描光、外框光暈、HUD 標記、暗角 */
+.stApp::after {{ content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background: radial-gradient(120% 90% at 50% 40%, transparent 55%, rgba(0,0,0,.55) 100%); }}
+.hero {{ overflow: hidden; }}
+.hero::before {{ display: block !important; content: ""; position: absolute; top: 0; left: -30%; width: 30%; height: 100%; pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgba(64,196,255,.14), transparent); animation: sweep 7s ease-in-out infinite; }}
+@keyframes sweep {{ 0% {{ left: -30%; }} 50%, 100% {{ left: 110%; }} }}
+.hero .title {{ text-shadow: 0 0 24px rgba(64,196,255,.5), 0 0 2px rgba(64,196,255,.6); }}
+.card {{ box-shadow: inset 0 0 24px rgba(64,196,255,.05), 0 0 0 1px rgba(64,196,255,.04); }}
+.card::after {{ background: linear-gradient(var(--acc), var(--acc)) top left / 16px 2px no-repeat, linear-gradient(var(--acc), var(--acc)) top left / 2px 16px no-repeat,
+    linear-gradient(var(--acc), var(--acc)) top right / 16px 2px no-repeat, linear-gradient(var(--acc), var(--acc)) top right / 2px 16px no-repeat,
+    linear-gradient(var(--acc), var(--acc)) bottom left / 16px 2px no-repeat, linear-gradient(var(--acc), var(--acc)) bottom left / 2px 16px no-repeat,
+    linear-gradient(var(--acc), var(--acc)) bottom right / 16px 2px no-repeat, linear-gradient(var(--acc), var(--acc)) bottom right / 2px 16px no-repeat !important;
+    opacity: .9; filter: drop-shadow(0 0 3px rgba(64,196,255,.8)); }}
+.card .v {{ text-shadow: 0 0 16px color-mix(in srgb, currentColor 60%, transparent); }}
+.sec::before {{ width: 4px; height: 22px; }}
+.sec b::after {{ content: ""; display: inline-block; width: 28px; height: 6px; margin-left: 12px; vertical-align: middle;
+    background: repeating-linear-gradient(90deg, var(--acc) 0 3px, transparent 3px 6px); opacity: .7; }}
+[data-testid="stVerticalBlockBorderWrapper"], [data-testid="stExpander"] details {{ box-shadow: inset 0 0 20px rgba(64,196,255,.04); }}
+.stTabs [aria-selected="true"] {{ box-shadow: inset 0 -2px 0 var(--acc); }}
+[data-testid="stDataFrame"] {{ border-color: rgba(64,196,255,.2); box-shadow: 0 0 14px rgba(64,196,255,.06); }}
+.js-plotly-plot {{ border-radius: 8px; }}
 @media (min-width: 641px) {{
-html {{ font-size: 17.5px; }}
-.card .k {{ font-size: 14px; }}
-.card .v {{ font-size: 32px; }}
-.card .d {{ font-size: 15px; }}
-.card.idx .v {{ font-size: 28px; }}
-.sec {{ font-size: 14px; }}
-.sec b {{ font-size: 22px; }}
-.hero .sub {{ font-size: 14px; }}
-.rank th {{ font-size: 15px; }}
-.rank td, .rank td.n {{ font-size: 18px; }}
-.ticker span {{ font-size: 16px; }}
-.jump a {{ font-size: 15px; }}
-.verdict {{ font-size: 17px; }}
-.lamp .t {{ font-size: 16px; }} .lamp .s {{ font-size: 14px; }}
-.must div, .flist a {{ font-size: 17px; }}
-.ins .sum {{ font-size: 17px; }}
-.tri .tc b, .tri .tc span, .pty b, .pty span {{ font-size: 14px; }}
-.tri .tc strong {{ font-size: 22px; }}
-.riskbox li, .riskbox .h {{ font-size: 15px; }} .riskbox .w {{ font-size: 14px; }}
-.ladder div {{ font-size: 16px; }} .ladder em {{ font-size: 14px; }}
-.chk table {{ font-size: 15px; }}
-.tip .tipbox {{ font-size: 14px; }}
-[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {{ font-size: 14.5px; }}
+html {{ font-size: 19px; }}
+.card .k {{ font-size: 15.5px; }}
+.card .v {{ font-size: 38px; }}
+.card .d {{ font-size: 17px; }}
+.card.idx .v {{ font-size: 34px; }}
+.grid3 .card .v, .grid2 .card .v {{ font-size: 36px; }}
+.grid3 .card .k, .grid2 .card .k {{ font-size: 15px; }}
+.grid3 .card .d, .grid2 .card .d {{ font-size: 16px; }}
+.sec {{ font-size: 15px; }}
+.sec b {{ font-size: 26px; }}
+.hero .sub {{ font-size: 15px; }}
+.hero .title {{ font-size: clamp(36px, 3.8vw, 54px); }}
+.rank th {{ font-size: 16.5px; }}
+.rank td, .rank td.n {{ font-size: 20px; }}
+.rank td.n small {{ font-size: 15px; }}
+.ticker span {{ font-size: 18px; }}
+.jump a {{ font-size: 16.5px; }}
+.verdict {{ font-size: 19px; }}
+.lamp .t {{ font-size: 18px; }} .lamp .s {{ font-size: 15.5px; }}
+.must div, .flist a {{ font-size: 19px; }}
+.ins .sum {{ font-size: 19px; }}
+.tri .tc b, .tri .tc span, .pty b, .pty span {{ font-size: 15.5px; }}
+.tri .tc strong {{ font-size: 25px; }}
+.pty strong {{ font-size: 19px; }}
+.riskbox li, .riskbox .h {{ font-size: 16.5px; }} .riskbox .w {{ font-size: 15.5px; }}
+.ladder div {{ font-size: 18px; }} .ladder span {{ font-size: 18px; }} .ladder em {{ font-size: 15.5px; }}
+.chk table {{ font-size: 16.5px; }}
+.adv {{ font-size: 28px; }} .adv small {{ font-size: 14px; }}
+.sw-p {{ font-size: 36px; }} .sw-h {{ font-size: 20px; }} .sw-card ul {{ font-size: 16px; }}
+.tip .tipbox {{ font-size: 15px; }}
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {{ font-size: 16px; }}
+[data-testid="stMetricValue"] {{ font-size: 2.1rem; }}
 }}
-@media (prefers-reduced-motion: reduce) {{ .ticker .tr, .skel .sk, .hero .sub::before {{ animation: none !important; }} }}
+@media (prefers-reduced-motion: reduce) {{ .ticker .tr, .skel .sk, .hero .sub::before, .hero::before {{ animation: none !important; }} }}
 </style>
 """, unsafe_allow_html=True)
 
@@ -817,20 +848,23 @@ body [class*="st-key-rpt"] [data-testid="stMarkdownContainer"] table :is(td, th)
 .sec b {{ font-family: 'Noto Serif TC', serif; font-weight: 700; font-size: 23px; }}
 .hero .title {{ font-family: 'Noto Serif TC', serif; }}
 .tkrow .tkd {{ font-family: 'Barlow Semi Condensed', sans-serif; }}
-/* 手機文字再放大一階 */
-html {{ font-size: 21px; }}
-.grid3 .card .k, .grid2 .card .k {{ font-size: 16px; }}
-.grid3 .card .v, .grid2 .card .v {{ font-size: clamp(24px, 7.6vw, 32px); }}
-.grid3 .card .d, .grid2 .card .d {{ font-size: 17px; }}
-.card.idx .k {{ font-size: 13.5px !important; }} .card.idx .d {{ font-size: 14px !important; }}
-.card.idx .v {{ font-size: clamp(18px, 5vw, 24px) !important; }}
-.sec b {{ font-size: 26px; }}
-[data-testid="stMarkdownContainer"] p, [data-testid="stMarkdownContainer"] li {{ font-size: 21px; }}
-[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {{ font-size: 17px !important; }}
-.must div, .flist a {{ font-size: 21px; }}
-.rank td, .rank td.n {{ font-size: 20px !important; }}
-.ticker span {{ font-size: 18px; }}
-.bnav a span, .bnav details.more summary span {{ font-size: 14px; }}
+/* 手機文字再放大（第二次） */
+html {{ font-size: 22.5px; }}
+.grid3 .card .k, .grid2 .card .k {{ font-size: 17px; }}
+.grid3 .card .v, .grid2 .card .v {{ font-size: clamp(26px, 8.4vw, 36px); }}
+.grid3 .card .d, .grid2 .card .d {{ font-size: 18px; }}
+.card.idx .k {{ font-size: 14.5px !important; }} .card.idx .d {{ font-size: 15px !important; }}
+.card.idx .v {{ font-size: clamp(19px, 5.4vw, 26px) !important; }}
+.sec b {{ font-size: 28px; }}
+[data-testid="stMarkdownContainer"] p, [data-testid="stMarkdownContainer"] li {{ font-size: 22px; }}
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {{ font-size: 18px !important; }}
+.must div, .flist a {{ font-size: 22px; }}
+.rank td, .rank td.n {{ font-size: 21px !important; }}
+.ticker span {{ font-size: 19px; }}
+.verdict {{ font-size: 21px !important; }}
+.ladder div {{ font-size: 20px; }}
+.bnav a span, .bnav details.more summary span {{ font-size: 15px; }}
+.hero .title {{ font-size: 32px; }}
 </style>"""
 
 
@@ -938,10 +972,10 @@ def 迷你柱(值們, 寬=64, 高=26):
 def 圖表外觀(圖, 高=380):
     圖.update_layout(
         template="plotly_dark", height=高, paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-        margin=dict(l=10, r=10, t=10, b=10), font=dict(family="Barlow Semi Condensed, Noto Sans TC, sans-serif", color="#B8BDC6", size=16 if st.session_state.get("手機模式") else 14),
-        hoverlabel=dict(bgcolor="#1A2029", bordercolor="#313A47", font=dict(family="Barlow Semi Condensed, Noto Sans TC", color=字)),
+        margin=dict(l=10, r=10, t=10, b=10), font=dict(family="Barlow Semi Condensed, Noto Sans TC, sans-serif", color="#B8BDC6", size=18 if st.session_state.get("手機模式") else 16),
+        hoverlabel=dict(bgcolor="#0B1420", bordercolor="#40C4FF", font=dict(family="Barlow Semi Condensed, Noto Sans TC", color=字)),
         legend=dict(orientation="h", y=1.08, x=0), hovermode="x unified",
-        xaxis=dict(gridcolor="#1C222B", linecolor="#2A323D"), yaxis=dict(gridcolor="#1C222B", linecolor="#2A323D"),
+        xaxis=dict(gridcolor="rgba(64,196,255,.08)", linecolor="#22303F"), yaxis=dict(gridcolor="rgba(64,196,255,.08)", linecolor="#22303F"),
     )
     return 圖
 
