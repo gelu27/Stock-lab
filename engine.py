@@ -3929,6 +3929,135 @@ def 重要日程(代號們=None, 天數=30, 今天=None):
     return pd.DataFrame(列們, columns=["日期", "類型", "股票", "代號", "說明"]).sort_values("日期", ignore_index=True)
 
 
+def 關注日程(代號們, 天數=14, 今天=None):
+    """庫存、自選股未來 天數 天的事件：法說會、除權息（含現金股利）、網站手動整理的大事（manual_events.csv「相關」有提到的），
+    再加月營收、財報公布期限。回傳 DataFrame（日期、類型、股票、代號、說明），依日期排序。"""
+    import datetime as dt
+    今天 = pd.Timestamp(今天 or dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).date())
+    迄 = 今天 + pd.Timedelta(days=天數)
+    代號們 = [str(c) for c in (代號們 or [])]
+    表 = 重要日程(代號們, 天數, 今天)
+    列們 = []
+    f = 資料夾 / "fundamental" / "dividend_upcoming.csv"
+    if f.exists() and 代號們:
+        t = pd.read_csv(f, dtype={"code": str}, parse_dates=["date"])
+        t = t[(t["date"] >= 今天) & (t["date"] <= 迄) & t["code"].isin(代號們)]
+        名 = _代號名稱表()
+        for _, r in t.iterrows():
+            說 = []
+            if pd.notna(r.get("cash")) and float(r["cash"] or 0) > 0:
+                說.append(f"現金股利 {float(r['cash']):g} 元")
+            if pd.notna(r.get("stock_ratio")) and float(r["stock_ratio"] or 0) > 0:
+                說.append(f"配股 {float(r['stock_ratio']):g}")
+            列們.append({"日期": r["date"], "類型": f"除{r.get('type', '權息')}", "股票": f"{r['code']} {名.get(r['code'], '')}".strip(),
+                       "代號": r["code"], "說明": "、".join(說)})
+    f = 資料夾 / "manual_events.csv"
+    if f.exists() and 代號們:
+        e = pd.read_csv(f, dtype=str).fillna("")
+        e["date"] = pd.to_datetime(e["date"], errors="coerce")
+        e = e[(e["date"] >= 今天) & (e["date"] <= 迄)]
+        for _, r in e.iterrows():
+            中 = [c for c in 代號們 if re.search(rf"(?<!\d){c}(?!\d)", r["相關"])]
+            if 中:
+                列們.append({"日期": r["date"], "類型": "大事", "股票": "、".join(中[:4]), "代號": 中[0], "說明": r["事件"]})
+    if 列們:
+        表 = pd.concat([表, pd.DataFrame(列們)], ignore_index=True)
+    return 表.sort_values(["日期", "類型"], ignore_index=True)
+
+
+def _代號名稱表():
+    """代號 → 名稱，用最新一天的股價檔。"""
+    檔們 = sorted((資料夾 / "prices").glob("*/*.csv.gz"))
+    if not 檔們:
+        return {}
+    t = pd.read_csv(檔們[-1], dtype={"code": str}, usecols=["code", "name"])
+    return dict(zip(t["code"], t["name"]))
+
+
+def 日程文字(表, 標題="📅 未來兩週事件"):
+    """關注日程 → LINE 文字（一行一件事）。"""
+    if 表 is None or 表.empty:
+        return ""
+    行們 = [標題]
+    for _, r in 表.iterrows():
+        股 = r["股票"] if r["代號"] else ""
+        說 = str(r["說明"])[:40]
+        行們.append(f"{r['日期']:%m/%d}（{'一二三四五六日'[r['日期'].weekday()]}）{r['類型']} {股} {說}".replace("  ", " ").strip())
+    return "\n".join(行們)
+
+
+論點欄 = ("論點", "失效價", "目標價", "跌破季線", "營收轉負", "複查日")
+
+
+def 論點檢查(論點們, 價表=None, 今天=None):
+    """自選股「投資論點」自動檢查。論點們：{代號: {論點, 失效價, 目標價, 跌破季線(bool), 營收轉負(bool), 複查日, 日期}}。
+    價表：date、code、close（測試用；不給就讀最近 70 個交易日）。
+    狀態：❌ 論點打破（跌破失效價／跌破季線／月營收年增轉負，有勾的才算）> 🎯 到目標價 > ⏰ 該複查 > ✅ 論點還在。
+    回傳 DataFrame（代號、名稱、狀態、原因、收盤、失效價、距失效%、目標價、距目標%、論點、寫下日）。"""
+    import datetime as dt
+    欄們 = ["代號", "名稱", "狀態", "原因", "收盤", "失效價", "距失效%", "目標價", "距目標%", "論點", "寫下日"]
+    論點們 = {str(c): v for c, v in (論點們 or {}).items() if isinstance(v, dict) and str(v.get("論點", "")).strip()}
+    if not 論點們:
+        return pd.DataFrame(columns=欄們)
+    今天 = pd.Timestamp(今天 or dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).date())
+    if 價表 is None:
+        價表 = 讀取資料庫(最近天數=70, 代號=list(論點們))[["date", "code", "close", "name"]]
+    價表 = 價表.sort_values("date")
+    收 = 價表.groupby("code")["close"].last()
+    季 = 價表.groupby("code")["close"].apply(lambda s: s.tail(60).mean() if len(s) >= 60 else np.nan)
+    名 = 價表.groupby("code")["name"].last() if "name" in 價表.columns else pd.Series(dtype=str)
+    年增 = pd.Series(dtype=float)
+    月份 = pd.Series(dtype=str)
+    f = 資料夾 / "fundamental" / "revenue.csv"
+    if f.exists():
+        r = pd.read_csv(f, dtype={"code": str}).sort_values("month").groupby("code").last()
+        年增, 月份 = r["rev_yoy"], r["month"]
+    列們 = []
+    for c, v in 論點們.items():
+        p = 收.get(c, np.nan)
+        p = round(float(p), 2) if pd.notna(p) else np.nan
+        失 = pd.to_numeric(v.get("失效價"), errors="coerce")
+        標 = pd.to_numeric(v.get("目標價"), errors="coerce")
+        失 = 失 if pd.notna(失) and 失 > 0 else np.nan
+        標 = 標 if pd.notna(標) and 標 > 0 else np.nan
+        原因 = []
+        if pd.notna(p) and pd.notna(失) and p < 失:
+            原因.append(f"跌破失效價 {失:g}")
+        if v.get("跌破季線") and pd.notna(p) and pd.notna(季.get(c, np.nan)) and p < 季[c]:
+            原因.append(f"跌破季線 {季[c]:.1f}")
+        if v.get("營收轉負") and pd.notna(年增.get(c, np.nan)) and 年增[c] < 0:
+            原因.append(f"{月份[c]} 月營收年增 {年增[c]:+.1f}%")
+        複 = pd.to_datetime(v.get("複查日") or None, errors="coerce")
+        if 原因:
+            狀態 = "❌ 論點打破"
+        elif pd.notna(p) and pd.notna(標) and p >= 標:
+            狀態, 原因 = "🎯 到目標價", [f"收盤 {p:g} ≥ 目標 {標:g}，想想要不要停利或調高目標"]
+        elif pd.notna(複) and 今天 >= 複:
+            狀態, 原因 = "⏰ 該複查", [f"複查日 {複:%m/%d} 到了，重看一次論點還成不成立"]
+        else:
+            狀態 = "✅ 論點還在"
+        列們.append({"代號": c, "名稱": 名.get(c, ""), "狀態": 狀態, "原因": "；".join(原因), "收盤": p,
+                   "失效價": 失, "距失效%": round((p / 失 - 1) * 100, 1) if pd.notna(p) and pd.notna(失) else np.nan,
+                   "目標價": 標, "距目標%": round((標 / p - 1) * 100, 1) if pd.notna(p) and pd.notna(標) else np.nan,
+                   "論點": str(v["論點"]).strip(), "寫下日": v.get("論點日", v.get("日期", ""))})
+    t = pd.DataFrame(列們, columns=欄們)
+    序 = {"❌ 論點打破": 0, "🎯 到目標價": 1, "⏰ 該複查": 2, "✅ 論點還在": 3}
+    return t.sort_values("狀態", key=lambda s: s.map(序), kind="stable", ignore_index=True)
+
+
+def 論點檢查文字(t):
+    """論點檢查 → LINE 文字；只列打破、到目標、該複查的，全部還在就回一行。"""
+    if t is None or t.empty:
+        return ""
+    要 = t[t["狀態"] != "✅ 論點還在"]
+    行們 = [f"🧭 投資論點檢查（{len(t)} 檔有寫論點，{len(要)} 檔要注意）"]
+    for _, r in 要.iterrows():
+        行們.append(f"{r['狀態']} {r['代號']} {r['名稱']}：{r['原因']}｜當初：{r['論點'][:30]}")
+    if not len(要):
+        行們.append("全部論點都還在 ✅")
+    return "\n".join(行們)
+
+
 def 驗收AI報告(紀錄, 價格):
     """看報告之後股價先碰到目標價還是停損價。價格：這檔每日 date、high、low、收盤。
     回傳 {"結果": 達標／停損／進行中／無目標價, "日期", "天數"}。"""
@@ -4356,8 +4485,15 @@ def 美股連動(指標, 分類="產業", 天數=120, 最少檔數=5):
 
 
 解讀模式 = {
-    "盤前": "台股開盤前（08:30）的盤前解讀：昨晚美股、費半、台積電 ADR 與台指期夜盤怎麼走，今天開盤可能在哪個位置、受影響的族群、"
-            "今天要注意的事件，以及今天盤中要看的 2～3 個價位或條件。",
+    "盤前": "台股開盤前（08:30）的晨報，固定三段式，用 Markdown 依序分成：\n"
+            "## 一句話結論（含燈號 🟢🟡🔴 與格局）\n"
+            "## 一、昨晚發生什麼（美股、費半、台積電 ADR、台指期夜盤、國際大事與兩大報頭條重點，3～5 點，每點一句「發生什麼＋對台股的意思」）\n"
+            "## 二、今天要看什麼（開盤可能的位置、受影響的族群、今天的事件；再寫劇本：站上／守住哪裡偏多、跌破哪裡偏空、看錯了怎麼辦）\n"
+            "## 今天要看的條件（2～3 條，每條都要有價位或可以驗證的數字）\n"
+            "## 三、我的庫存與自選股有什麼事（只根據數據裡「庫存與自選股」那一段：今天或近幾天的法說會、除權息、大事、論點打破或到目標價；"
+            "那段沒有東西就寫「今天沒有特別事件」，不要自己找個股新聞，也不要叫人買賣）\n"
+            "## 風險提醒（一兩句）\n"
+            "整篇 700 字以內，不用寫「今天學一個觀念」。",
     "收盤": "台股收盤後的收盤分析：如果數據裡有「收盤對答案」，第一段先用 2～3 句說早上與前一晚提出的條件哪些成立、哪些沒有，"
             "沒成立的要說代表什麼；接著是今天盤勢結構（指數位置、誰在撐盤、漲跌家數、量價）、強弱族群與避風港、資金流向（外資、投信、融資、期貨）、"
             "今天有沒有跌破或站回重要價位、明天要看的 2～3 個價位或條件。",
@@ -4388,7 +4524,7 @@ def 美股連動(指標, 分類="產業", 天數=120, 最少檔數=5):
   · 扣抵值：明天收盤高於扣抵值，5 日線才會往上彎；接下來幾天「扣高」代表均線短期不容易翻揚。
   · 週線：跌破 5 週線是短線回檔，跌破 20 週線才是中期轉弱。
   · 爆量 K 棒：跌破爆量那天的低點＝那天買的人都被套，賣壓重；站上高點＝賣壓消化完。
-- 用 Markdown，800 字以內，依序分成：
+- 盤前解讀照使用者訊息裡「盤前」的晨報段落寫；收盤與夜盤解讀用 Markdown，800 字以內，依序分成：
   ## 一句話結論（含燈號 🟢🟡🔴 與格局）
   ## 現在在哪裡（指數位置、最近的支撐與壓力、共振區）
   ## 盤勢結構（誰在撐盤、量價、櫃買強弱、族群與資金，3～5 點）
@@ -7777,8 +7913,54 @@ def 預估EPS表():
             單 = e["單季EPS"].where(同年)
             結果["隱含季成長%"] = ((季均 / 單 - 1) * 100).where(單 >= 0.2).round(0)
         結果["預估低於累計"] = (今 < 累計 * 0.95) & (累計 > 0.5)
+        try:
+            結果 = 結果.join(財報達成率(結果, 今年), how="left")
+        except Exception as 錯:
+            print("財報達成率失敗：", repr(錯))
     結果.index.name = "代號"
     return 結果
+
+
+達成判斷門檻 = 8  # 達成率比過去同期占比高／低超過幾個百分點，才算優於／低於預期
+
+
+def 財報達成率(預估, 今年, 年數=3):
+    """財報「優於／低於預期」：今年已公布累計 EPS ÷ 全年共識預估＝達成率，跟過去 年數 年同一季累計占全年的比例比。
+    例：今年前三季已賺到預估的 82%，過去三年前三季平均只占全年 72% → 進度超前 10 個百分點＝優於預期。
+    只算全年預估 ≥ 0.5 元、過去每年全年 EPS 都 > 0.3 元的股票（虧損或微利的比例沒意義）。
+    回傳 DataFrame（index＝代號）：達成率%、歷史同期占比%、達成差%、財報判斷（優於／符合／低於預期）。"""
+    f = 資料夾 / "fundamental" / "income.csv"
+    欄們 = ["達成率%", "歷史同期占比%", "達成差%", "財報判斷"]
+    if not f.exists() or "累計至" not in 預估.columns:
+        return pd.DataFrame(columns=欄們)
+    t = 調整分割EPS(pd.read_csv(f, dtype={"code": str}, usecols=["code", "quarter", "eps", "netinc"]))
+    t = t.dropna(subset=["eps"])
+    t["年"] = t["quarter"].str[:4].astype(int)
+    t["季"] = t["quarter"].str[-1].astype(int)
+    寬 = t.pivot_table(index=["code", "年"], columns="季", values="eps", aggfunc="last")
+    列們 = {}
+    for 代號, r in 預估.iterrows():
+        至 = r.get("累計至")
+        今 = r.get("預估EPS今年")
+        累 = r.get("已公布累計EPS")
+        if not isinstance(至, str) or pd.isna(今) or pd.isna(累) or 今 < 0.5:
+            continue
+        季 = int(至[-1])
+        if 季 >= 4 or 代號 not in 寬.index.get_level_values(0):
+            continue
+        歷 = 寬.loc[代號]
+        歷 = 歷[(歷.index < 今年) & (歷.index >= 今年 - 年數)]
+        if 季 not in 歷.columns or 4 not in 歷.columns:
+            continue
+        歷 = 歷[[季, 4]].dropna()
+        if len(歷) < 2 or (歷[4] <= 0.3).any():
+            continue
+        占 = round(float((歷[季] / 歷[4]).clip(-0.5, 1.5).median() * 100))
+        達 = round(float(累 / 今 * 100))
+        差 = 達 - 占
+        判 = "優於預期" if 差 >= 達成判斷門檻 else ("低於預期" if 差 <= -達成判斷門檻 else "符合預期")
+        列們[代號] = {"達成率%": 達, "歷史同期占比%": 占, "達成差%": 差, "財報判斷": 判}
+    return pd.DataFrame.from_dict(列們, orient="index", columns=欄們)
 
 
 def 預估EPS查詢(代號):
@@ -7871,6 +8053,8 @@ def 預估EPS文字(r):
     if pd.notna(g("隱含剩餘EPS")):
         說.append(f"已公布累計 {g('已公布累計EPS'):.2f}（至 {g('累計至')}），全年預估隱含後面還要賺 {g('隱含剩餘EPS'):.2f}"
                   + (f"，平均每季比最新一季 {g('隱含季成長%'):+.0f}%" if pd.notna(g("隱含季成長%")) else ""))
+    if isinstance(g("財報判斷"), str):
+        說.append(f"財報進度{g('財報判斷')}（已達全年預估 {g('達成率%'):.0f}%，過去三年同期平均 {g('歷史同期占比%'):.0f}%）")
     return "，".join(說)
 
 

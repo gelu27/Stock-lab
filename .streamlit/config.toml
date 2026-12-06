@@ -1,10 +1,10 @@
 [theme]
 base = "dark"
-primaryColor = "#00E5FF"
-backgroundColor = "#000000"
-secondaryBackgroundColor = "#0B0B0B"
-textColor = "#EDEDED"
-font = "monospace"
+primaryColor = "#40C4FF"
+backgroundColor = "#05070A"
+secondaryBackgroundColor = "#0E131A"
+textColor = "#ECE8E1"
+font = "sans serif"
 
 [server]
 enableStaticServing = true

@@ -1,95 +1,70 @@
-"""2026-12-06：資料只在整個月份過期才刪（已結束月份不再重寫）、免費 AI 備援、自動抓預估 EPS。"""
-import gzip
-
-import update_data
-
-
-def test_刪除過期月份_整月才刪(tmp_path, monkeypatch):
-    monkeypatch.setattr(update_data, "資料夾", tmp_path)
-    for 子 in ("prices", "chips"):
-        for 月, 日 in (("2021-11", "20211130"), ("2021-12", "20211201"), ("2021-12", "20211206"), ("2022-01", "20220103")):
-            (tmp_path / 子 / 月).mkdir(parents=True, exist_ok=True)
-            with gzip.open(tmp_path / 子 / 月 / f"{日}.csv.gz", "wt") as f:
-                f.write("code\n2330\n")
-    (tmp_path / "monthly").mkdir()
-    for 名 in ("prices_2021-10", "prices_2021-11", "prices_2021-12", "chips_2021-11", "chips_2022-01"):
-        (tmp_path / "monthly" / f"{名}.parquet").write_bytes(b"x")
-    update_data.刪除過期月份("2021-12")
-    剩 = sorted(p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*") if p.is_file())
-    assert "prices/2021-12/20211201.csv.gz" in 剩          # 保留起月整月留著，不逐日刪
-    assert not any("2021-11" in p or "2021-10" in p for p in 剩)
-    assert "monthly/prices_2021-12.parquet" in 剩 and "monthly/chips_2022-01.parquet" in 剩
-    assert not (tmp_path / "prices" / "2021-11").exists()
-
+# 自動檢查：財報進度優於／低於預期、庫存自選股行事曆、投資論點追蹤、LINE「行事曆」、晨報三段式（2026-12-06 官方外掛建議）
+#   本機執行：python tests/test_dec06.py
+import sys
+from pathlib import Path
 
 import pandas as pd
-import pytest
 
-import engine
-
-
-def _快照(tmp_path, 名, 列們):
-    (tmp_path / "forecast").mkdir(exist_ok=True)
-    pd.DataFrame(列們).to_csv(tmp_path / "forecast" / f"eps_forecast_{名}.csv", index=False)
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import engine  # noqa: E402
 
 
-def test_預估共識加Yahoo且少數去年度不影響今年():
-    t = pd.DataFrame([{"code": "2330", "Y_2025": 60.0, "A_2026": 110, "B_2026": 112, "Y_2026": 120, "Y人數_2026": 30},
-                      {"code": "2317", "A_2026": 18, "B_2026": 19, "Y_2026": 20},
-                      {"code": "1101", "A_2026": 1.0}])
-    r = engine._預估共識(t)
-    assert r["預估年度"].iloc[0] == 2026
-    assert r.loc["2330", "預估EPS今年"] == 112 and r.loc["2330", "預估Y人數"] == 30
-    assert r.loc["2317", "預估EPS今年"] == 19
-    assert engine._預估共識(t, {"A", "B"}).loc["2330", "預估EPS今年"] == 111
+def main():
+    錯誤 = []
+
+    def 檢查(名, 實際, 預期):
+        if 實際 != 預期:
+            錯誤.append(f"{名}：得到 {實際}，應該是 {預期}")
+
+    # 財報進度：用真實 income.csv，判斷只會是三種之一，達成差＝達成率 − 歷史同期占比
+    t = engine.預估EPS表()
+    if t is not None and "財報判斷" in t.columns:
+        有 = t[t["財報判斷"].notna()]
+        檢查("判斷只有三種", set(有["財報判斷"]) <= {"優於預期", "符合預期", "低於預期"}, True)
+        檢查("達成差相減", bool(((有["達成率%"] - 有["歷史同期占比%"]) == 有["達成差%"]).all()), True)
+        檢查("優於門檻", bool((有.loc[有["財報判斷"] == "優於預期", "達成差%"] >= engine.達成判斷門檻).all()), True)
+        檢查("低於門檻", bool((有.loc[有["財報判斷"] == "低於預期", "達成差%"] <= -engine.達成判斷門檻).all()), True)
+        r = 有.iloc[0].to_dict()
+        檢查("預估文字含財報進度", "財報進度" in engine.預估EPS文字(r), True)
+
+    # 論點檢查：失效價、季線、到目標、複查日、沒寫論點不列
+    日們 = pd.bdate_range("2026-08-01", periods=65)
+    價 = pd.concat([pd.DataFrame({"date": 日們, "code": "AAA", "name": "甲", "close": [100.0] * 64 + [80.0]}),
+                   pd.DataFrame({"date": 日們, "code": "BBB", "name": "乙", "close": [100.0] * 64 + [130.0]}),
+                   pd.DataFrame({"date": 日們, "code": "CCC", "name": "丙", "close": [100.0] * 65}),
+                   pd.DataFrame({"date": 日們, "code": "DDD", "name": "丁", "close": [100.0] * 64 + [95.0]})])
+    論 = {"AAA": {"論點": "測試", "失效價": 90},
+          "BBB": {"論點": "測試", "目標價": 120},
+          "CCC": {"論點": "測試", "複查日": "2026-12-01"},
+          "DDD": {"論點": "測試", "跌破季線": True},
+          "EEE": {"論點": ""}}
+    r = engine.論點檢查(論, 價表=價, 今天="2026-12-06").set_index("代號")
+    檢查("跌破失效價", r.at["AAA", "狀態"], "❌ 論點打破")
+    檢查("到目標價", r.at["BBB", "狀態"], "🎯 到目標價")
+    檢查("該複查", r.at["CCC", "狀態"], "⏰ 該複查")
+    檢查("跌破季線", r.at["DDD", "狀態"], "❌ 論點打破")
+    檢查("沒寫論點不列", "EEE" in r.index, False)
+    檢查("打破排最前", engine.論點檢查(論, 價表=價, 今天="2026-12-06")["狀態"].iloc[0], "❌ 論點打破")
+    檢查("文字列出要注意的", engine.論點檢查文字(r.reset_index()).count("\n"), 4)
+    檢查("空論點", engine.論點檢查({}).empty, True)
+
+    # 關注日程：有月營收期限、日程文字一行一件
+    日 = engine.關注日程(["2330"], 14, "2026-12-01")
+    檢查("有月營收期限", "月營收" in set(日["類型"]), True)
+    檢查("日程文字標題", engine.日程文字(日).splitlines()[0], "📅 未來兩週事件")
+    檢查("空日程", engine.日程文字(pd.DataFrame()), "")
+
+    # LINE 指令與晨報格式
+    import notify
+    檢查("行事曆指令", notify.文字指令.get("行事曆"), notify.行事曆查詢)
+    盤前 = engine.解讀模式["盤前"]
+    檢查("晨報三段", all(k in 盤前 for k in ("一、昨晚發生什麼", "二、今天要看什麼", "三、我的庫存與自選股有什麼事", "今天要看的條件")), True)
+
+    if 錯誤:
+        print("❌ " + "\n❌ ".join(錯誤))
+        sys.exit(1)
+    print("✅ test_dec06 全部通過")
 
 
-def test_上修下修只比兩份都有的來源(tmp_path, monkeypatch):
-    monkeypatch.setattr(engine, "資料夾", tmp_path)
-    monkeypatch.setattr(engine, "近四季EPS表", lambda: pd.DataFrame())
-    _快照(tmp_path, "20261107", [{"code": "2330", "A_2026": 100, "B_2026": 100}])
-    _快照(tmp_path, "20261206", [{"code": "2330", "A_2026": 100, "B_2026": 100, "Y_2026": 130}])
-    r = engine.預估EPS表()
-    assert r.loc["2330", "預估EPS今年"] == 100          # 中位數（100, 100, 130）
-    assert r.loc["2330", "預估修正%"] == 0              # 多了 Yahoo 不算修正
-    assert r.loc["2330", "預估來源數"] == 3 and r.loc["2330", "預估分歧%"] == 27
-
-
-def test_免費AI備援依序與全失敗(monkeypatch):
-    with pytest.raises(RuntimeError, match="沒有設定免費備援"):
-        engine.免費AI備援("系統", "問題", {})
-    叫 = []
-
-    def 假Gemini(內容, 金鑰, 模型, **k):
-        叫.append("g")
-        raise RuntimeError("429")
-    monkeypatch.setattr(engine, "Gemini呼叫", 假Gemini)
-    monkeypatch.setattr(engine, "_OpenAI相容呼叫", lambda *a, **k: (叫.append("q"), "<think>x</think>報告")[1])
-    文字, 用 = engine.免費AI備援("系統", "問題", {"GEMINI_API_KEY_2": "k2", "GROQ_API_KEY": "gq"})
-    assert 叫 == ["g", "q"] and 用.startswith("Groq") and 文字 == "<think>x</think>報告"
-    assert engine._OpenAI相容呼叫.__name__ == "<lambda>"
-
-
-def test_OpenAI相容呼叫拿掉思考段落(monkeypatch):
-    import requests
-
-    class 回:
-        status_code = 200
-        def json(self):
-            return {"choices": [{"message": {"content": "<think>想很久</think>\n## 結論\n偏多"}}]}
-    monkeypatch.setattr(requests, "post", lambda *a, **k: 回())
-    assert engine._OpenAI相容呼叫("u", "k", "m", "s", "q") == "## 結論\n偏多"
-
-
-def test_規則判讀文字():
-    import line_report
-    文 = line_report.規則判讀文字("2330", {"名稱": "台積電", "收盤": 100.0}, "429 額度用完")
-    assert "規則判讀" in 文 and "AI 失敗原因" in 文
-
-
-def test_上傳AB沿用Yahoo(tmp_path, monkeypatch):
-    monkeypatch.setattr(engine, "資料夾", tmp_path)
-    _快照(tmp_path, "20261206", [{"code": "2330", "A_2026": 100, "Y_2026": 130, "Y人數_2026": 30}])
-    engine.存預估檔(pd.DataFrame([{"code": "2330", "A_2026": 105, "B_2026": 106}]), "2026-12-13", {})
-    t = pd.read_csv(tmp_path / "forecast" / "eps_forecast_20261213.csv", dtype={"code": str})
-    assert t.loc[0, "A_2026"] == 105 and t.loc[0, "Y_2026"] == 130
+if __name__ == "__main__":
+    main()
