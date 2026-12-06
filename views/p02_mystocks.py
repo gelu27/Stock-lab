@@ -769,7 +769,74 @@ def 自選股區():
         if len(群組們) > 1 and st.button(f"🗑 刪除「{群組}」群組", key="自選刪除"):
             存自選股({k: v for k, v in 自選.items() if k != 群組})
             st.rerun()
+    論點追蹤區(自選)
     批次公司介紹(自選)
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def 論點檢查資料(論點鍵, 版本鍵):
+    import json
+    return engine.論點檢查(json.loads(論點鍵))
+
+
+def 論點追蹤區(自選):
+    """自選股的投資論點：為什麼買、什麼情況論點就打破，網站每天檢查，LINE 週報也會提醒。"""
+    import json
+    紀錄 = 自選紀錄()
+    代號們 = [c for v in 自選.values() for c in v if c in 市場對照]
+    有 = {c: 紀錄[c] for c in 代號們 if str(紀錄.get(c, {}).get("論點", "")).strip()}
+    段落("THESIS // 投資論點追蹤：為什麼買、什麼情況要出場")
+    if 有:
+        t = 論點檢查資料(json.dumps(有, ensure_ascii=False, sort_keys=True, default=str), _版本)
+        壞, 標, 複 = ((t["狀態"] == k).sum() for k in ("❌ 論點打破", "🎯 到目標價", "⏰ 該複查"))
+        卡片格([卡片("有寫論點", f"{len(t)}", f"自選股共 {len(set(代號們))} 檔"),
+               卡片("論點打破", f"{壞}", "跌破失效價、季線或營收轉負", 綠 if 壞 else "#EDEDED"),
+               卡片("到目標價", f"{標}", "", 紅 if 標 else "#EDEDED"), 卡片("該複查", f"{複}")])
+        表格(t.style.format({"收盤": "{:,.2f}", "失效價": "{:,.2f}", "目標價": "{:,.2f}", "距失效%": "{:+.1f}", "距目標%": "{:+.1f}"},
+                            na_rep="—"), hide_index=True, width="stretch",
+             column_config={"論點": st.column_config.TextColumn(width="large"), "原因": st.column_config.TextColumn(width="medium")})
+    else:
+        st.caption("還沒有寫任何論點。在下面選一檔自選股，寫下「為什麼買」和「什麼情況代表我錯了」。")
+    with st.expander("✍️ 寫下或修改論點"):
+        對照 = {v.split()[0]: v for v in 股票選項}
+        選項 = [對照.get(c, c) for c in dict.fromkeys(代號們)]
+        if not 選項:
+            st.caption("先加入自選股才能寫論點。")
+            return
+        選 = st.selectbox("股票", 選項, key="論點股票")
+        c = 選.split()[0]
+        舊 = 紀錄.get(c, {})
+        論 = st.text_area("為什麼買（論點）", value=舊.get("論點", ""), key=f"論點文_{c}",
+                         placeholder="例如：AI 伺服器出貨放量，月營收連續創高，法人上修預估 EPS")
+        a, b, d = st.columns(3)
+        失 = a.number_input("失效價（收盤跌破就算論點打破，0＝不設）", min_value=0.0, value=float(舊.get("失效價") or 0), key=f"論點失_{c}")
+        標 = b.number_input("目標價（0＝不設）", min_value=0.0, value=float(舊.get("目標價") or 0), key=f"論點標_{c}")
+        複 = d.date_input("複查日（到了提醒重看一次）", value=pd.to_datetime(舊.get("複查日")).date() if 舊.get("複查日") else None,
+                          key=f"論點複_{c}")
+        季 = st.checkbox("收盤跌破季線也算打破", value=bool(舊.get("跌破季線")), key=f"論點季_{c}")
+        營 = st.checkbox("最新月營收年增轉負也算打破", value=bool(舊.get("營收轉負")), key=f"論點營_{c}")
+        x, y = st.columns(2)
+        if x.button("💾 儲存論點", key="論點儲存", type="primary"):
+            新 = {**舊, "論點": 論.strip(), "失效價": float(失) or None, "目標價": float(標) or None,
+                  "複查日": f"{複:%Y-%m-%d}" if 複 else None, "跌破季線": bool(季), "營收轉負": bool(營),
+                  "論點日": 舊.get("論點日") if 舊.get("論點") else f"{dt.date.today():%Y-%m-%d}"}
+            存論點({**紀錄, c: 新}, 自選)
+        if 舊.get("論點") and y.button("🗑 刪除這檔論點", key="論點刪除"):
+            存論點({**紀錄, c: {k: v for k, v in 舊.items() if k not in engine.論點欄 + ("論點日",)}}, 自選)
+    st.caption("買之前先寫下理由和「什麼情況代表我錯了」，之後照規則檢查，比較不會被情緒綁住。"
+               "網站每天用最新收盤檢查；LINE 週報（週六）會列出打破、到目標價、該複查的股票。只是紀律提醒，不是買賣建議。")
+
+
+def 存論點(紀錄, 自選):
+    st.session_state["自選紀錄"] = 紀錄
+    try:
+        if engine.儲存自選股({**自選, 自選紀錄鍵: 紀錄}, _設定()):
+            st.toast("論點已儲存")
+        else:
+            st.toast("已暫存（網站重新啟動會消失；在 Secrets 設定 GITHUB_TOKEN 就能永久保存）")
+    except Exception as e:
+        st.error(f"論點存檔失敗：{e}")
+    st.rerun()
 
 
 def 批次公司介紹(自選, 每次=5):
@@ -928,7 +995,7 @@ if 可編輯():
     段落("CALENDAR // 近 30 天重要日程（庫存、自選股）")
     日程 = 日程資料(關注, _版本)
     if 日程.empty:
-        st.caption("近 30 天沒有庫存、自選股的法說會。")
+        st.caption("近 30 天沒有庫存、自選股的法說會、除權息或大事。")
     else:
         表格(日程.assign(日期=日程["日期"].dt.strftime("%m/%d（%a）"))[["日期", "類型", "股票", "說明"]],
                      hide_index=True, width="stretch")
@@ -937,4 +1004,5 @@ if 可編輯():
         段落("WARNING // 處置股、注意股")
         for c, t in 警.items():
             st.warning(f"{c} {市場名稱.get(c, '')}：{t}")
-    st.caption("法說會資料：公開資訊觀測站（本月、下月）。每天收盤摘要的 LINE 也會提醒明後天的法說會。")
+    st.caption("法說會：公開資訊觀測站（本月、下月）；除權息：證交所、櫃買中心預告；大事：網站整理的重要事件（有提到你的股票才列）。"
+               "每天收盤摘要的 LINE 也會提醒明後天的法說會；LINE 打「行事曆」可以查未來兩週。")

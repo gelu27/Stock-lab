@@ -7,7 +7,7 @@
 #   python notify.py query 2330  查一檔股票（LINE 打字查詢用，由 Cloudflare Worker 觸發 query.yml）
 #   python notify.py brief 盤前|收盤|夜盤  AI 大盤解讀（要設定 GEMINI_API_KEY 或 ANTHROPIC_API_KEY），存到 ai-reports 並傳 LINE
 #   python notify.py flush   把同一個排程累積的通知（環境變數 LINE_OUTBOX）合成一則推播送出
-#   LINE 打「新片」「解讀」「額度」「庫藏股」「題材」「報紙」「80分以上」（可改數字）：用回覆（不算額度）拿最新影片清單、最新 AI 大盤解讀、本月額度
+#   LINE 打「新片」「解讀」「額度」「庫藏股」「題材」「報紙」「行事曆」「80分以上」（可改數字）：用回覆（不算額度）拿最新影片清單、最新 AI 大盤解讀、本月額度
 #
 # 需要在 GitHub 專案 Settings → Secrets and variables → Actions 設定：
 #   LINE_TOKEN    LINE Messaging API 的 Channel access token（必填）
@@ -1483,6 +1483,15 @@ def 週報():
                 強 = 幅.sort_values(ascending=False)
                 行們.append(f"{群}（平均 {幅.mean():+.1f}%）：" + "、".join(f"{本週.at[c, 'name']} {x:+.1f}%" for c, x in 強.head(8).items()))
 
+    try:  # 投資論點檢查（網站自選股頁寫的論點）
+        論 = (自選 or {}).get("_加入紀錄", {})
+        論 = {c: v for c, v in 論.items() if c in 自選們}
+        文 = engine.論點檢查文字(engine.論點檢查(論))
+        if 文:
+            行們 += ["", 文]
+    except Exception as e:
+        print("論點檢查失敗：", repr(e))
+
     try:
         import etf_data
         變 = etf_data.每日變化(etf_data.讀持股(天數=8), etf_data.讀資訊())
@@ -1518,7 +1527,7 @@ def 週報():
         except Exception as e:
             print("規則體檢月報失敗：", repr(e))
 
-    日程 = engine.重要日程(set(庫存們 + 自選們), 天數=9)
+    日程 = engine.關注日程(set(庫存們 + 自選們), 天數=9)
     if len(日程):
         行們 += ["", "📅 下週日程"] + [f"{r['日期']:%m/%d} {r['類型']} {r['股票'] if r['代號'] else ''} {r['說明'][:40]}".replace("  ", " ")
                                      for _, r in 日程.iterrows()]
@@ -1567,6 +1576,10 @@ def 大盤解讀(模式):
             print("兩大報頭條失敗：", repr(e))
         if 報紙:
             摘要 = f"{摘要}\n\n今天經濟日報、工商時報的頭條（↳ 後面是網站資料庫對照，報導數字以資料庫為準）：\n{報紙}"
+        try:  # 晨報第三段：庫存與自選股的事件、論點檢查
+            摘要 = f"{摘要}\n\n{庫存自選事件文字()}"
+        except Exception as e:
+            print("庫存自選事件失敗：", repr(e))
     print(摘要)
     內容, 模型 = engine.AI大盤解讀(摘要, 模式, 設定)
     try:
@@ -1579,6 +1592,24 @@ def 大盤解讀(模式):
         print("存檔失敗：", repr(e))
     文字 = re.sub(r"^#+\s*", "▍", engine.拆解解讀條件(內容)[0], flags=re.M).replace("**", "")
     推播(f"🧠 {模式}大盤解讀（{dt.datetime.now(台北):%m/%d %H:%M}）\n\n{文字}" + (f"\n\n{報紙}" if 報紙 else ""), "大盤解讀")
+
+
+def 庫存自選事件文字(天數=3):
+    """給晨報 AI 的「庫存與自選股」段：未來 天數 天的法說會／除權息／大事，加上論點打破、到目標價、該複查。"""
+    import engine
+    代號們 = 關注代號們()
+    行們 = ["庫存與自選股（晨報第三段只能用這裡的內容）："]
+    日 = engine.關注日程(代號們, 天數)
+    日 = 日[日["代號"].astype(str) != ""] if len(日) else 日
+    行們 += [f"- {r['日期']:%m/%d} {r['類型']} {r['股票']} {str(r['說明'])[:50]}" for _, r in 日.iterrows()] or ["- 近幾天沒有法說會、除權息或大事"]
+    try:
+        自選, _ = 讀設定("watchlist.json")
+        t = engine.論點檢查((自選 or {}).get("_加入紀錄", {}))
+        要 = t[t["狀態"] != "✅ 論點還在"] if len(t) else t
+        行們 += [f"- {r['狀態']} {r['代號']} {r['名稱']}：{r['原因']}" for _, r in 要.iterrows()]
+    except Exception as e:
+        print("論點檢查失敗：", repr(e))
+    return "\n".join(行們)
 
 
 def 報紙查詢():
@@ -1818,6 +1849,49 @@ def 庫藏股查詢():
     送出([{"type": "text", "text": t} for t in 切段(文字)][:5], "個股查詢")
 
 
+def 關注代號們():
+    """庫存＋自選股的代號（去重、保持順序）。"""
+    們 = []
+    try:
+        持股 = 持股文字().strip()
+        if 持股:
+            們 += pd.read_csv(io.StringIO(持股), dtype={"代號": str})["代號"].str.strip().tolist()
+    except Exception as e:
+        print("讀庫存失敗：", repr(e))
+    try:
+        自選, _ = 讀設定("watchlist.json")
+        們 += [c for k, v in (自選 or {}).items() if not k.startswith("_") for c in v]
+    except Exception as e:
+        print("讀自選股失敗：", repr(e))
+    return list(dict.fromkeys(們))
+
+
+def 行事曆文字(天數=14):
+    """未來 天數 天：庫存、自選股的法說會／除權息／大事＋月營收財報期限，再加國內外重要大事（高重要性）。"""
+    import engine
+    關 = engine.關注日程(關注代號們(), 天數)
+    段們 = [engine.日程文字(關, f"📅 庫存、自選股未來 {天數} 天") or f"📅 庫存、自選股未來 {天數} 天沒有法說會、除權息或大事。"]
+    try:
+        大 = engine.經濟日程(天數=天數)
+        大 = 大[(大["重要性"] == "高") & ~大["類別"].isin(["月營收", "財報"])]
+        if len(大):
+            段們.append("🌐 國內外重要大事\n" + "\n".join(
+                f"{r['日期']:%m/%d}（{'一二三四五六日'[r['日期'].weekday()]}）{r['時間']} {r['事件']}".replace("  ", " ")
+                for _, r in 大.head(15).iterrows()))
+    except Exception as e:
+        print("國際行事曆失敗：", repr(e))
+    return "\n\n".join(段們)
+
+
+def 行事曆查詢():
+    """LINE 打「行事曆」：用回覆（不算額度）傳未來兩週的事件表。"""
+    try:
+        文字 = 行事曆文字()
+    except Exception as e:
+        文字 = f"⚠️ 行事曆暫時讀不到：{str(e)[:120]}"
+    送出([{"type": "text", "text": t} for t in 切段(文字)][:5], "個股查詢")
+
+
 def 庫藏股摘要():
     """收盤摘要用：今天（資料最新交易日）董事會新決議的庫藏股，最多花大的前 5 件，附收盤、漲跌幅、法人、總分。"""
     import engine
@@ -1884,7 +1958,7 @@ def 題材查詢():
     送出([{"type": "text", "text": t} for t in 切段("\n".join(行們))][:5], "個股查詢")
 
 
-文字指令 = {"題材": 題材查詢, "熱門題材": 題材查詢, "庫藏股": 庫藏股查詢, "新片": 新片查詢, "影片": 新片查詢, "新影片": 新片查詢, "解讀": 解讀查詢, "大盤": 解讀查詢, "額度": 額度查詢, "報紙": 報紙查詢, "兩大報": 報紙查詢, "新聞": 報紙查詢}
+文字指令 = {"題材": 題材查詢, "熱門題材": 題材查詢, "庫藏股": 庫藏股查詢, "新片": 新片查詢, "影片": 新片查詢, "新影片": 新片查詢, "解讀": 解讀查詢, "大盤": 解讀查詢, "額度": 額度查詢, "報紙": 報紙查詢, "兩大報": 報紙查詢, "新聞": 報紙查詢, "行事曆": 行事曆查詢, "日程": 行事曆查詢, "事件": 行事曆查詢}
 
 
 # ---------- 排程看門狗：該跑的排程沒跑（或被 GitHub 停用）就 LINE 通知 ----------
