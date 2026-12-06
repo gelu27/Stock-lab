@@ -179,8 +179,8 @@ _圖表._原圖表 = _原圖表
 st.plotly_chart = _圖表
 
 # ---------- 外觀：黑底前衛風格 ----------
-# 「夜間看盤室」配色：墨藍底、暖白字、靛青當唯一的主色；紅綠只留給漲跌
-青 = "#7FA6F0"   # 主色（靛青）：選中、連結、重點框
+# 「夜間看盤室」配色：墨藍底、暖白字、電光藍當唯一的主色；紅綠只留給漲跌
+青 = "#40C4FF"   # 主色（電光藍）：選中、連結、重點框
 紅 = "#F2495C"   # 台股習慣：紅漲
 綠 = "#1DB77F"   # 綠跌
 灰 = "#7D8592"
@@ -196,8 +196,8 @@ if not hasattr(pio, "_原暗色"):
 _圖樣 = go.layout.Template(pio._原暗色)
 _圖樣.layout.update(
     paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-    font=dict(family="Barlow Semi Condensed, Noto Sans TC, sans-serif", color="#B8BDC6"),
-    colorway=["#7FA6F0", "#E0B45C", "#B49CF2", "#5FC6D6", "#E592BC", "#9AA3B0", "#C9D27A", "#F09A6B"],
+    font=dict(family="Barlow Semi Condensed, Noto Sans TC, sans-serif", color="#B8BDC6", size=14),
+    colorway=["#40C4FF", "#E0B45C", "#B49CF2", "#7C9CFF", "#E592BC", "#9AA3B0", "#C9D27A", "#F09A6B"],
     hoverlabel=dict(bgcolor="#1A2029", bordercolor="#313A47", font=dict(color=字)),
     xaxis=dict(gridcolor="#1C222B", linecolor="#2A323D", zerolinecolor="#2A323D"),
     yaxis=dict(gridcolor="#1C222B", linecolor="#2A323D", zerolinecolor="#2A323D"),
@@ -276,7 +276,7 @@ a.cardlink:hover .card, a.cardlink:active .card {{ border-color: {青}; backgrou
 .skel {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; margin: 8px 0 16px; }}
 .skel .sk {{ height: 88px; border-radius: 12px; border: 1px solid #12232A;
     background: linear-gradient(90deg, #070D10 0%, #0E1C22 40%, #070D10 80%) 0 0 / 300% 100%; animation: skel 1.4s ease-in-out infinite; }}
-.skel-note {{ color: #A9C3F5; font-family: 'Noto Sans TC', sans-serif; font-size: 15px; margin-top: 6px; }}
+.skel-note {{ color: #9BDDFF; font-family: 'Noto Sans TC', sans-serif; font-size: 15px; margin-top: 6px; }}
 @keyframes skel {{ 0% {{ background-position: 100% 0; }} 100% {{ background-position: 0 0; }} }}
 .ticker span b {{ color: #9A9A9A; font-weight: 400; margin-right: 6px; font-family: 'Noto Sans TC', sans-serif; }}
 @keyframes tk {{ from {{ transform: translateX(0); }} to {{ transform: translateX(-50%); }} }}
@@ -324,8 +324,8 @@ a.cardlink:hover .card, a.cardlink:active .card {{ border-color: {青}; backgrou
 [data-testid="stElementContainer"]:has(.anchor) {{ margin-bottom: -1rem; }}
 .fab {{ position: fixed; right: 14px; bottom: 18px; z-index: 999; display: flex; flex-direction: column; gap: 10px; }}
 .fab a {{ width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-    background: rgba(4,16,20,.82); border: 1px solid rgba(127,166,240,.55); color: {青} !important; text-decoration: none !important;
-    box-shadow: 0 0 14px rgba(127,166,240,.28), inset 0 0 10px rgba(127,166,240,.12); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }}
+    background: rgba(4,16,20,.82); border: 1px solid rgba(64,196,255,.55); color: {青} !important; text-decoration: none !important;
+    box-shadow: 0 0 14px rgba(64,196,255,.28), inset 0 0 10px rgba(64,196,255,.12); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }}
 .fab a svg {{ width: 22px; height: 22px; }}
 .fab a:hover, .fab a:active {{ background: {青}; color: #000 !important; }}
 /* 關鍵價位：燈號卡、價位條 */
@@ -379,15 +379,15 @@ a.cardlink:hover .card, a.cardlink:active .card {{ border-color: {青}; backgrou
     margin: 4px 0 10px; background: #071014; }}
 .menu a {{ display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; aspect-ratio: 1 / .92;
     border-right: 1px solid #1C2A30; border-bottom: 1px solid #1C2A30; text-decoration: none !important; color: #EDEDED !important; }}
-.menu a svg {{ width: 46%; max-width: 64px; color: #A9C3F5; filter: drop-shadow(0 0 6px rgba(127,166,240,.45)); }}
+.menu a svg {{ width: 46%; max-width: 64px; color: #9BDDFF; filter: drop-shadow(0 0 6px rgba(64,196,255,.45)); }}
 .menu a span {{ font-family: 'Noto Sans TC', sans-serif; font-size: 19px; font-weight: 700; letter-spacing: .04em; }}
 .menu a:active, .menu a:hover {{ background: #0C1C22; }}
-.menu a.on {{ background: #0B1A20; box-shadow: inset 0 -3px 0 {青}, 0 0 16px rgba(127,166,240,.3); }}
+.menu a.on {{ background: #0B1A20; box-shadow: inset 0 -3px 0 {青}, 0 0 16px rgba(64,196,255,.3); }}
 .menu-s {{ display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 2px 0 8px; }}
 .menu-s::-webkit-scrollbar {{ display: none; }}
 .menu-s a {{ flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 68px; padding: 8px 2px 6px;
     border: 1px solid #1C2A30; background: #071014; text-decoration: none !important; color: #BDBDBD !important; }}
-.menu-s a svg {{ width: 26px; height: 26px; color: #A9C3F5; }}
+.menu-s a svg {{ width: 26px; height: 26px; color: #9BDDFF; }}
 .menu-s a span {{ font-family: 'Noto Sans TC', sans-serif; font-size: 13px; white-space: nowrap; }}
 .menu-s a.on {{ border-color: {青}; color: #FFF !important; background: #0B1A20; }}
 /* 個股價位尺 */
@@ -526,13 +526,13 @@ svg.spark {{ flex: 0 0 auto; align-self: center; margin-left: auto; }}
 .chk td.v {{ font-family: 'Barlow Semi Condensed'; color: #EDEDED; text-align: right; white-space: nowrap; }}
 .chk td.g {{ width: 3.2em; text-align: center; }}
 .chk td.g i {{ display: inline-block; min-width: 2.2em; padding: 1px 0; border-radius: 4px; font-style: normal; font-size: 12.5px; }}
-.chk i.g1 {{ background: rgba(127,166,240,.22); color: #A9C3F5; }}
+.chk i.g1 {{ background: rgba(64,196,255,.22); color: #9BDDFF; }}
 .chk i.g2 {{ background: rgba(255,255,255,.08); color: #CFCFCF; }}
 .chk i.g3 {{ color: #555; }}
 @media (max-width: 640px) {{ .tri .tc strong {{ font-size: 17px; }} .tri .tc {{ padding: 8px 7px; }} .chk {{ grid-template-columns: 1fr; }} }}
 /* ===== 質感層（夜間看盤室）：墨藍底、細框、宋體標題、窄體數字；不發光、不閃爍 ===== */
 :root {{ --ink: {墨}; --panel: {面}; --line: {線}; --line2: #313A47; --text: {字}; --mute: #8C94A0; --acc: {青}; }}
-.stApp {{ background: radial-gradient(1100px 420px at 18% -160px, rgba(127,166,240,.10), transparent 70%), var(--ink) !important; color: var(--text); }}
+.stApp {{ background: radial-gradient(1100px 420px at 18% -160px, rgba(64,196,255,.10), transparent 70%), var(--ink) !important; color: var(--text); }}
 [data-testid="stHeader"] {{ background: transparent !important; }}
 [data-testid="stSidebar"] {{ background: #0A0D11; border-right: 1px solid var(--line); }}
 /* 數字一律用窄體＋等寬數字，表格、卡片對齊更整齊 */
@@ -574,7 +574,7 @@ a.cardlink:hover .card, a.cardlink:active .card {{ border-color: var(--line2) !i
 .stButton > button[kind="primary"] {{ background: var(--acc); border-color: var(--acc); color: #0D1015; }}
 [data-testid="stButtonGroup"] button {{ border-color: var(--line) !important; }}
 [data-testid="stButtonGroup"] button[aria-checked="true"], [data-testid="stButtonGroup"] button[kind$="Active"] {{
-    box-shadow: none; background: rgba(127,166,240,.14) !important; border-color: rgba(127,166,240,.55) !important; }}
+    box-shadow: none; background: rgba(64,196,255,.14) !important; border-color: rgba(64,196,255,.55) !important; }}
 .stTabs [data-baseweb="tab-list"] {{ border-bottom: 1px solid var(--line); }}
 .stTabs [data-baseweb="tab"] {{ font-family: 'Noto Sans TC', sans-serif; letter-spacing: .03em; }}
 [data-testid="stExpander"] details, [data-testid="stPopoverBody"], [data-baseweb="select"] > div,
@@ -589,7 +589,7 @@ a.cardlink:hover .card, a.cardlink:active .card {{ border-color: var(--line2) !i
 .rank th {{ background: #111620; color: var(--mute); border-bottom: 1px solid var(--line); font-size: 13px; }}
 .rank td {{ border-bottom: 1px solid #1B212A; font-family: 'Barlow Semi Condensed', 'Noto Sans TC', sans-serif; font-size: 17px; }}
 .rank tr:nth-child(even) td {{ background-color: rgba(255,255,255,.015); }}
-.rank tr:hover td {{ background: rgba(127,166,240,.06); }}
+.rank tr:hover td {{ background: rgba(64,196,255,.06); }}
 /* 行情跑馬燈、跳轉列、圖示選單、浮動鈕 */
 .ticker {{ border-color: var(--line) !important; background: none !important; }}
 .ticker span {{ font-size: 14px; }}
@@ -603,29 +603,78 @@ a.cardlink:hover .card, a.cardlink:active .card {{ border-color: var(--line2) !i
 .sw-card {{ background: var(--panel); border-color: var(--line); }}
 .tip .tipbox {{ background: #1A2029; border-color: var(--line2); border-radius: 8px; }}
 .thermo i, .fg i, .rnow, .vsc .now {{ box-shadow: 0 0 0 2px var(--ink); }}
-.chk i.g1 {{ color: #B9CDF5; }}
+.chk i.g1 {{ color: #A8E2FF; }}
 ::-webkit-scrollbar-thumb {{ background: #2C3440; border-radius: 3px; }}
 :focus-visible {{ outline: 2px solid var(--acc); outline-offset: 2px; }}
-/* 少量科技感：淡藍圖紙格線（往下漸隱）、卡片上緣光線、標題光條、選中項微光；全部低亮度，不搶數字 */
+/* ===== 科技感（加強版）：電光藍圖紙格線、頂部光暈、卡片角框與上緣光線、發光數字與標題 ===== */
+.stApp {{ background:
+    radial-gradient(1200px 520px at 50% -200px, rgba(64,196,255,.20), transparent 70%),
+    radial-gradient(700px 400px at 100% 0%, rgba(124,156,255,.08), transparent 70%),
+    var(--ink) !important; }}
 .stApp::before {{ content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
-    background: linear-gradient(rgba(127,166,240,.065) 1px, transparent 1px) 0 0 / 100% 56px,
-                linear-gradient(90deg, rgba(127,166,240,.05) 1px, transparent 1px) 0 0 / 56px 100%;
-    -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,.35) 45%, transparent 85%);
-            mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,.35) 45%, transparent 85%); }}
-.hero {{ position: relative; }}
-.hero::after {{ display: block !important; content: ""; position: absolute; left: 0; bottom: 0; width: 260px; height: 2px; right: auto; top: auto;
-    border: 0; transform: none; opacity: 1; background: linear-gradient(90deg, var(--acc), transparent); box-shadow: 0 0 10px rgba(127,166,240,.6); }}
-.hero .sub::before {{ content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--acc);
-    box-shadow: 0 0 8px var(--acc); margin-right: 8px; vertical-align: 1px; animation: pulse 3s ease-in-out infinite; }}
-@keyframes pulse {{ 0%, 100% {{ opacity: 1; }} 50% {{ opacity: .35; }} }}
-.sec::before {{ box-shadow: 0 0 8px rgba(127,166,240,.55); }}
-.card::before {{ display: block; content: ""; position: absolute; left: 12px; right: 40%; top: -1px; height: 1px;
-    background: linear-gradient(90deg, rgba(127,166,240,.7), transparent); }}
-a.cardlink:hover .card, a.cardlink:active .card {{ border-color: rgba(127,166,240,.45) !important; box-shadow: 0 0 0 1px rgba(127,166,240,.08), 0 0 18px rgba(127,166,240,.12); }}
-[data-testid="stButtonGroup"] button[aria-checked="true"], [data-testid="stButtonGroup"] button[kind$="Active"] {{ box-shadow: 0 0 10px rgba(127,166,240,.22) !important; }}
-.stTabs [aria-selected="true"] {{ text-shadow: 0 0 10px rgba(127,166,240,.45); }}
-.menu a.on, .bnav a.on svg {{ filter: drop-shadow(0 0 5px rgba(127,166,240,.55)); }}
+    background: linear-gradient(rgba(64,196,255,.09) 1px, transparent 1px) 0 0 / 100% 48px,
+                linear-gradient(90deg, rgba(64,196,255,.07) 1px, transparent 1px) 0 0 / 48px 100%;
+    -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,.55) 55%, rgba(0,0,0,.25) 100%);
+            mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,.55) 55%, rgba(0,0,0,.25) 100%); }}
 [data-testid="stMainBlockContainer"] {{ position: relative; z-index: 1; }}
+/* 刊頭：底部電光線＋標題微光＋即時光點 */
+.hero {{ position: relative; }}
+.hero::after {{ display: block !important; content: ""; position: absolute; left: 0; bottom: 0; width: 45%; height: 2px; right: auto; top: auto;
+    border: 0; transform: none; opacity: 1; background: linear-gradient(90deg, var(--acc), rgba(64,196,255,.25) 60%, transparent);
+    box-shadow: 0 0 14px rgba(64,196,255,.8); }}
+.hero .title {{ text-shadow: 0 0 22px rgba(64,196,255,.35); }}
+.hero .sub::before {{ content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #3DFFB0;
+    box-shadow: 0 0 10px #3DFFB0; margin-right: 8px; vertical-align: 1px; animation: pulse 2.4s ease-in-out infinite; }}
+@keyframes pulse {{ 0%, 100% {{ opacity: 1; }} 50% {{ opacity: .3; }} }}
+/* 區塊標題：發光色條＋漸層底線 */
+.sec {{ border-bottom: 0 !important; position: relative; }}
+.sec::before {{ box-shadow: 0 0 10px rgba(64,196,255,.9); }}
+.sec::after {{ display: block; content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px;
+    background: linear-gradient(90deg, var(--acc), rgba(64,196,255,.25) 40%, var(--line) 75%); box-shadow: 0 0 8px rgba(64,196,255,.35); }}
+/* 卡片：帶一點藍的面板、上緣光線、四角角框 */
+.card {{ background: linear-gradient(180deg, rgba(22,34,46,.95), rgba(16,21,28,.95)) !important; border-color: rgba(64,196,255,.18) !important; }}
+.card::before {{ display: block; content: ""; position: absolute; left: 0; right: 30%; top: -1px; height: 1px;
+    background: linear-gradient(90deg, rgba(64,196,255,.9), transparent); box-shadow: 0 0 8px rgba(64,196,255,.5); }}
+.card::after {{ display: block; content: ""; position: absolute; inset: -1px; pointer-events: none; border-radius: 10px;
+    background: linear-gradient(var(--acc), var(--acc)) top left / 14px 2px no-repeat, linear-gradient(var(--acc), var(--acc)) top left / 2px 14px no-repeat,
+                linear-gradient(var(--acc), var(--acc)) bottom right / 14px 2px no-repeat, linear-gradient(var(--acc), var(--acc)) bottom right / 2px 14px no-repeat; opacity: .8; }}
+.card .v {{ text-shadow: 0 0 14px color-mix(in srgb, currentColor 45%, transparent); }}
+a.cardlink:hover .card, a.cardlink:active .card {{ border-color: rgba(64,196,255,.6) !important; box-shadow: 0 0 22px rgba(64,196,255,.22); }}
+[data-testid="stVerticalBlockBorderWrapper"], [data-testid="stExpander"] details {{ border-color: rgba(64,196,255,.16) !important; }}
+.verdict, .must {{ box-shadow: inset 4px 0 14px -8px var(--acc); }}
+/* 選中項發光 */
+[data-testid="stButtonGroup"] button[aria-checked="true"], [data-testid="stButtonGroup"] button[kind$="Active"] {{
+    box-shadow: 0 0 12px rgba(64,196,255,.35), inset 0 0 8px rgba(64,196,255,.15) !important; }}
+.stTabs [aria-selected="true"] {{ text-shadow: 0 0 10px rgba(64,196,255,.6); }}
+.stButton > button:hover {{ box-shadow: 0 0 12px rgba(64,196,255,.3); }}
+.menu a.on, .bnav a.on svg {{ filter: drop-shadow(0 0 6px rgba(64,196,255,.75)); }}
+.ticker {{ background: linear-gradient(90deg, transparent, rgba(64,196,255,.06), transparent) !important; border-color: rgba(64,196,255,.2) !important; }}
+/* ===== 文字放大一階（只套電腦版；手機版在手機CSS 另外放大） ===== */
+@media (min-width: 641px) {{
+html {{ font-size: 17.5px; }}
+.card .k {{ font-size: 14px; }}
+.card .v {{ font-size: 32px; }}
+.card .d {{ font-size: 15px; }}
+.card.idx .v {{ font-size: 28px; }}
+.sec {{ font-size: 14px; }}
+.sec b {{ font-size: 22px; }}
+.hero .sub {{ font-size: 14px; }}
+.rank th {{ font-size: 15px; }}
+.rank td, .rank td.n {{ font-size: 18px; }}
+.ticker span {{ font-size: 16px; }}
+.jump a {{ font-size: 15px; }}
+.verdict {{ font-size: 17px; }}
+.lamp .t {{ font-size: 16px; }} .lamp .s {{ font-size: 14px; }}
+.must div, .flist a {{ font-size: 17px; }}
+.ins .sum {{ font-size: 17px; }}
+.tri .tc b, .tri .tc span, .pty b, .pty span {{ font-size: 14px; }}
+.tri .tc strong {{ font-size: 22px; }}
+.riskbox li, .riskbox .h {{ font-size: 15px; }} .riskbox .w {{ font-size: 14px; }}
+.ladder div {{ font-size: 16px; }} .ladder em {{ font-size: 14px; }}
+.chk table {{ font-size: 15px; }}
+.tip .tipbox {{ font-size: 14px; }}
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {{ font-size: 14.5px; }}
+}}
 @media (prefers-reduced-motion: reduce) {{ .ticker .tr, .skel .sk, .hero .sub::before {{ animation: none !important; }} }}
 </style>
 """, unsafe_allow_html=True)
@@ -639,7 +688,7 @@ a.cardlink:hover .card, a.cardlink:active .card {{ border-color: rgba(127,166,24
 .bnav a svg {{ width: 23px; height: 23px; }}
 .bnav a span {{ font-family: 'Noto Sans TC', sans-serif; font-size: 13px; }}
 .bnav a.on {{ color: {青} !important; }}
-.bnav a.on svg {{ filter: drop-shadow(0 0 6px rgba(127,166,240,.6)); }}
+.bnav a.on svg {{ filter: drop-shadow(0 0 6px rgba(64,196,255,.6)); }}
 .fab {{ bottom: 78px !important; }}
 [data-testid="stMainBlockContainer"], .block-container {{ padding-bottom: 96px !important; }}
 html {{ font-size: 20px; }}
@@ -699,7 +748,7 @@ html {{ font-size: 20px; }}
 .bnav details.more.on summary, .bnav details.more[open] summary {{ color: {青}; }}
 .bnav .sheet {{ position: fixed; left: 10px; right: 10px; bottom: calc(64px + env(safe-area-inset-bottom)); display: grid;
     grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 12px; border: 1px solid #16323A; border-radius: 16px;
-    background: rgba(5,12,15,.98); box-shadow: 0 -8px 30px rgba(0,0,0,.6), 0 0 18px rgba(127,166,240,.12); }}
+    background: rgba(5,12,15,.98); box-shadow: 0 -8px 30px rgba(0,0,0,.6), 0 0 18px rgba(64,196,255,.12); }}
 .bnav .sheet a {{ padding: 12px 4px; border: 1px solid #13262C; border-radius: 12px; background: #081216; }}
 .bnav .sheet a span {{ font-size: 16px; color: #DDE; }}
 .bnav .sheet a.on {{ border-color: {青}; }}
@@ -710,7 +759,7 @@ html {{ font-size: 20px; }}
 .menu {{ gap: 6px; }}
 .menuwrap {{ margin: 2px 0 6px; }}
 .menuwrap summary {{ list-style: none; cursor: pointer; padding: 10px 14px; border: 1px solid #16323A; border-radius: 12px;
-    color: #A9C3F5; font-family: 'Noto Sans TC', sans-serif; font-size: 17px; background: #061014; }}
+    color: #9BDDFF; font-family: 'Noto Sans TC', sans-serif; font-size: 17px; background: #061014; }}
 .menuwrap summary::-webkit-details-marker {{ display: none; }}
 .menuwrap[open] summary {{ margin-bottom: 8px; }}
 /* 頁首瘦身：Streamlit 上方工具列透明變矮、日期併進行情列 */
@@ -756,7 +805,7 @@ body [class*="st-key-rpt"] [data-testid="stMarkdownContainer"] table :is(td, th)
 .hero {{ background: none !important; border: 0 !important; border-bottom: 1px solid var(--line) !important; }}
 .bnav {{ background: rgba(13,16,21,.96); border-top: 1px solid var(--line); }}
 .bnav a {{ color: #8C94A0 !important; }} .bnav details.more summary {{ color: #8C94A0; }}
-.bnav a.on svg {{ filter: drop-shadow(0 0 5px rgba(127,166,240,.55)); }}
+.bnav a.on svg {{ filter: drop-shadow(0 0 5px rgba(64,196,255,.55)); }}
 .bnav .sheet {{ background: rgba(20,25,32,.98); border-color: var(--line2); box-shadow: 0 -8px 30px rgba(0,0,0,.5); }}
 .bnav .sheet a {{ background: var(--panel); border-color: var(--line); }}
 .must div {{ background: var(--panel) !important; }}
@@ -768,6 +817,20 @@ body [class*="st-key-rpt"] [data-testid="stMarkdownContainer"] table :is(td, th)
 .sec b {{ font-family: 'Noto Serif TC', serif; font-weight: 700; font-size: 23px; }}
 .hero .title {{ font-family: 'Noto Serif TC', serif; }}
 .tkrow .tkd {{ font-family: 'Barlow Semi Condensed', sans-serif; }}
+/* 手機文字再放大一階 */
+html {{ font-size: 21px; }}
+.grid3 .card .k, .grid2 .card .k {{ font-size: 16px; }}
+.grid3 .card .v, .grid2 .card .v {{ font-size: clamp(24px, 7.6vw, 32px); }}
+.grid3 .card .d, .grid2 .card .d {{ font-size: 17px; }}
+.card.idx .k {{ font-size: 13.5px !important; }} .card.idx .d {{ font-size: 14px !important; }}
+.card.idx .v {{ font-size: clamp(18px, 5vw, 24px) !important; }}
+.sec b {{ font-size: 26px; }}
+[data-testid="stMarkdownContainer"] p, [data-testid="stMarkdownContainer"] li {{ font-size: 21px; }}
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {{ font-size: 17px !important; }}
+.must div, .flist a {{ font-size: 21px; }}
+.rank td, .rank td.n {{ font-size: 20px !important; }}
+.ticker span {{ font-size: 18px; }}
+.bnav a span, .bnav details.more summary span {{ font-size: 14px; }}
 </style>"""
 
 
@@ -875,7 +938,7 @@ def 迷你柱(值們, 寬=64, 高=26):
 def 圖表外觀(圖, 高=380):
     圖.update_layout(
         template="plotly_dark", height=高, paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-        margin=dict(l=10, r=10, t=10, b=10), font=dict(family="Barlow Semi Condensed, Noto Sans TC, sans-serif", color="#B8BDC6", size=14 if st.session_state.get("手機模式") else 12),
+        margin=dict(l=10, r=10, t=10, b=10), font=dict(family="Barlow Semi Condensed, Noto Sans TC, sans-serif", color="#B8BDC6", size=16 if st.session_state.get("手機模式") else 14),
         hoverlabel=dict(bgcolor="#1A2029", bordercolor="#313A47", font=dict(family="Barlow Semi Condensed, Noto Sans TC", color=字)),
         legend=dict(orientation="h", y=1.08, x=0), hovermode="x unified",
         xaxis=dict(gridcolor="#1C222B", linecolor="#2A323D"), yaxis=dict(gridcolor="#1C222B", linecolor="#2A323D"),
