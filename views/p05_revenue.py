@@ -13,7 +13,7 @@ def 色階(樣式, 表, 欄們):
         if pd.isna(v) or v <= 0 or 高 <= 低:
             return ""
         強 = (np.log10(v) - 低) / (高 - 低)
-        return f"background-color:rgba(0,229,255,{min(max(強, 0), 1) * 0.45:.2f})"
+        return f"background-color:rgba(127,166,240,{min(max(強, 0), 1) * 0.45:.2f})"
     for c in 欄們:
         if c not in 表 or 表[c].dropna().empty:
             continue
