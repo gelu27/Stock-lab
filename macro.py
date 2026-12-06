@@ -502,6 +502,44 @@ def 費半大漲統計(長, K, 單日門檻=4.5, 單週門檻=9.0, 跌勢門檻=
     return 結果
 
 
+def 費半大跌統計(長, K, 單日門檻=-5.0, 深跌門檻=-15.0, 起="2000-01-01"):
+    """（2026-12-06 兩大報＋美股重點查核）最新一天費半單日跌 ≤ 單日門檻% 時，統計歷史上同樣情況之後台股 1／5／20／60 日表現。
+    分「已從 60 日高點跌 深跌門檻% 以上」與「高檔第一跌（離 60 日高不到 10%）」兩組，另算 60 天內加權是否再跌 5% 以上。
+    長＝讀取費半長線()；K＝加權日 K。沒有觸發就回傳 None。"""
+    if 長 is None or "^SOX" not in 長 or K is None or len(K) < 300:
+        return None
+    s = 長["^SOX"].dropna()
+    if len(s) < 300:
+        return None
+    K = K.sort_values("date").drop_duplicates("date").set_index("date")["close"]
+    日 = s.pct_change() * 100
+    撤 = (s / s.rolling(60, min_periods=20).max() - 1) * 100
+    最新日 = s.index[-1]
+    if not 日.iloc[-1] <= 單日門檻:
+        return None
+    歷 = s.index[(s.index >= pd.Timestamp(起)) & (s.index < 最新日)]
+    d, w = 日.reindex(歷), 撤.reindex(歷)
+
+    def 彙(日們, 名稱):
+        列 = _彙總(K, 日們, 名稱, 天數=(1, 5, 20, 60))
+        破 = []
+        for x in 日們:
+            i = K.index.searchsorted(x, side="right")
+            if 0 < i and i + 60 <= len(K):
+                破.append(bool((K.iloc[i:i + 60] < K.iloc[i - 1] * 0.95).any()))
+        列["60日內加權再跌5%以上%"] = round(float(np.mean(破) * 100)) if 破 else np.nan
+        return 列
+
+    列們 = [彙(歷, "全部日子（基準）"), 彙(d[d <= 單日門檻].index, f"費半單日 ≤ {單日門檻:g}%")]
+    if 撤.iloc[-1] <= 深跌門檻:
+        列們.append(彙(d[(d <= 單日門檻) & (w <= 深跌門檻)].index, f"費半 ≤ {單日門檻:g}% 且已從 60 日高跌 {abs(深跌門檻):g}% 以上"))
+    elif 撤.iloc[-1] > -10:
+        列們.append(彙(d[(d <= 單日門檻) & (w > -10)].index, f"費半 ≤ {單日門檻:g}% 且離 60 日高不到 10%（高檔第一跌）"))
+    近 = d[(d <= 單日門檻) & (d.index >= 最新日 - pd.Timedelta(days=730))].index
+    列們.append(彙(近, f"近 2 年費半單日 ≤ {單日門檻:g}%"))
+    return {"日期": 最新日, "單日%": float(日.iloc[-1]), "距60日高%": float(撤.iloc[-1]), "表": pd.DataFrame(列們)}
+
+
 def ADR溢價位階(美, 匯率, 台積):
     """台積電 ADR 溢價（1 ADR＝5 股）的歷史位置。美＝engine.讀取美股()；匯率＝engine.讀取匯率()；台積＝2330 收盤（index 日期）。"""
     if 美 is None or "台積電 ADR" not in 美 or 匯率 is None or 台積 is None or not len(台積):
