@@ -60,6 +60,11 @@ jobs:
         run: |
           python -c "import engine; engine.整併月檔()"
           TZ=Asia/Taipei date '+%Y/%m/%d %H:%M' > data/updated.txt
+      - name: 預估 EPS：Yahoo 分析師共識（每 6 天抓一次，約 20 秒）
+        continue-on-error: true
+        run: |
+          pip install -q yfinance
+          python -c "import update_data; update_data.抓預估EPS()"
       - name: 本益比 5 年位階（清單「估值」、個股估值刻度用，約 5 秒）
         continue-on-error: true
         run: python -c "import glance; glance.更新本益比位階()"
@@ -126,6 +131,9 @@ jobs:
           python notify.py brief 收盤
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}   # 免費備援：另一個 Google 專案的金鑰（可不設）
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}           # 免費備援：Groq（可不設）
+          GROQ_MODEL: ${{ secrets.GROQ_MODEL }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           LINE_TOKEN: ${{ secrets.LINE_TOKEN }}
           LINE_USER_ID: ${{ secrets.LINE_USER_ID }}

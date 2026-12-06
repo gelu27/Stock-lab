@@ -2135,7 +2135,8 @@ def 抓預估EPS(間隔天數=6, 強制=False, 最多分鐘=20):
     for c, v in 有.items():
         列 = {"code": c}
         for 年, (均, 人) in v.items():
-            列[f"Y_{年}"], 列[f"Y人數_{年}"] = 均, 人
+            if 年 >= 今天.year - (1 if 今天.month <= 3 else 0):   # 4 月後去年年報都公布了，Yahoo 還留著的去年度不要
+                列[f"Y_{年}"], 列[f"Y人數_{年}"] = 均, 人
         列們.append(列)
     新 = pd.DataFrame(列們)
     if 快照們:  # 沿用最新一份的 A、B、Vera（使用者匯出的），Y 換成這次抓的

@@ -2486,6 +2486,63 @@ def Gemini呼叫(內容, api_key, 模型="gemini-flash-latest", 每個試幾次=
     raise RuntimeError(最後錯誤 or "Gemini 沒有回應")
 
 
+
+def _Gemini文字(回應):
+    候選 = (回應.json().get("candidates") or [{}])[0]
+    return "".join(p.get("text", "") for p in (候選.get("content") or {}).get("parts", [])).strip()
+
+
+def _OpenAI相容呼叫(網址, 金鑰, 模型, 系統, 問題, 逾時=150, 最多字=4000):
+    """Groq 這類「OpenAI 相容」的聊天 API。回傳文字（拿掉 <think> 推理段落）。"""
+    import requests
+
+    r = requests.post(網址, headers={"Authorization": f"Bearer {金鑰}"}, timeout=逾時, json={
+        "model": 模型, "max_tokens": 最多字, "temperature": 0.4,
+        "messages": [{"role": "system", "content": 系統}, {"role": "user", "content": 問題}]})
+    if r.status_code != 200:
+        raise RuntimeError(f"{r.status_code} {r.text[:150]}")
+    文字 = ((r.json().get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+    return re.sub(r"<think>.*?</think>", "", 文字, flags=re.S).strip()
+
+
+def 免費AI備援(系統, 問題, 設定):
+    """主要的 Gemini 失敗（免費額度用完、忙線）時的免費備援，依序試有設定的：
+    ① GEMINI_API_KEY_2：另一個 Google AI Studio「專案」的免費金鑰（免費額度是每個專案各自算，不用付費）；
+    ② GROQ_API_KEY：Groq 免費方案（不用信用卡，預設模型 openai/gpt-oss-120b，可用 GROQ_MODEL 換）。
+    回傳 (文字, 用了什麼)；全部失敗或都沒設定就丟 RuntimeError（呼叫端再退回規則判讀或舊報告）。"""
+    錯們 = []
+    金鑰2 = 清理金鑰(設定.get("GEMINI_API_KEY_2")) if str(設定.get("GEMINI_API_KEY_2", "")).strip() else ""
+    if 金鑰2:
+        try:
+            內容 = {"systemInstruction": {"parts": [{"text": 系統}]}, "contents": [{"role": "user", "parts": [{"text": 問題}]}]}
+            回應, m = Gemini呼叫(內容, 金鑰2, str(設定.get("GEMINI_MODEL") or "gemini-flash-latest"), 每個試幾次=1)
+            文字 = _Gemini文字(回應)
+            if 文字:
+                return 文字, f"{m}（備用金鑰）"
+            錯們.append("Gemini 備用金鑰沒有產生內容")
+        except Exception as e:
+            錯們.append(f"Gemini 備用金鑰：{str(e)[:80]}")
+    金鑰 = 清理金鑰(設定.get("GROQ_API_KEY")) if str(設定.get("GROQ_API_KEY", "")).strip() else ""
+    if 金鑰:
+        模型 = str(設定.get("GROQ_MODEL") or "openai/gpt-oss-120b")
+        try:
+            文字 = _OpenAI相容呼叫("https://api.groq.com/openai/v1/chat/completions", 金鑰, 模型, 系統,
+                               問題 + "\n\n（請全程使用繁體中文。）")
+            if 文字:
+                return 文字, f"Groq {模型}"
+            錯們.append("Groq 沒有產生內容")
+        except Exception as e:
+            錯們.append(f"Groq：{str(e)[:80]}")
+    raise RuntimeError("；".join(錯們) or "沒有設定免費備援（GEMINI_API_KEY_2 或 GROQ_API_KEY）")
+
+
+def AI分析備援(代號, 名稱, 數據摘要, 設定):
+    """個股 AI 分析的免費備援（不上網搜尋，只根據提供的數據與新聞標題）。回傳 (Markdown 內文, 用了什麼)。"""
+    今天 = pd.Timestamp.now(tz="Asia/Taipei").strftime("%Y-%m-%d")
+    問題 = (f"今天是 {今天}。請分析台股 {代號} {名稱}。\n\n以下是我資料庫裡的最新數據：\n{數據摘要}\n\n"
+          "（這次無法上網搜尋，請只根據上面提供的新聞標題與數據分析，並在結論註明。）請依照指定格式彙整並給出投資建議。")
+    return 免費AI備援(AI系統提示, 問題, 設定)
+
 會診角色 = {"技術面": "只看 K 線、均線、支撐壓力、量價", "籌碼面": "只看三大法人、融資券、大戶與主動式 ETF",
           "基本面": "只看營收、毛利率、EPS、評價", "唱反調": "專門找這檔的空方理由與最可能看錯的地方"}
 
@@ -4518,20 +4575,29 @@ def AI大盤解讀(摘要, 模式, 設定):
         print("錯誤本失敗：", repr(e))
     問題 = f"現在是台灣時間 {現在}。請寫「{模式}」解讀：{解讀模式[模式]}\n\n以下是最新數據：\n{摘要}"
     系統 = 大盤解讀提示 + 解讀條件說明
+    文字, 模型, 錯 = "", "", None
     if str(設定.get("GEMINI_API_KEY", "")).strip():
         內容 = {"systemInstruction": {"parts": [{"text": 系統}]},
                 "contents": [{"role": "user", "parts": [{"text": 問題}]}]}
-        回應, 模型 = Gemini呼叫(內容, 清理金鑰(設定["GEMINI_API_KEY"]), str(設定.get("GEMINI_MODEL", "gemini-flash-latest")))
-        候選 = (回應.json().get("candidates") or [{}])[0]
-        文字 = "".join(p.get("text", "") for p in (候選.get("content") or {}).get("parts", [])).strip()
-    elif str(設定.get("ANTHROPIC_API_KEY", "")).strip():
+        try:
+            回應, 模型 = Gemini呼叫(內容, 清理金鑰(設定["GEMINI_API_KEY"]), str(設定.get("GEMINI_MODEL", "gemini-flash-latest")))
+            文字 = _Gemini文字(回應)
+        except Exception as e:
+            錯 = e
+    if not 文字 and str(設定.get("ANTHROPIC_API_KEY", "")).strip():
         import anthropic
         模型 = str(設定.get("AI_MODEL", "claude-opus-5-5"))
         回應 = anthropic.Anthropic(api_key=清理金鑰(設定["ANTHROPIC_API_KEY"])).messages.create(
             model=模型, max_tokens=4000, system=系統, messages=[{"role": "user", "content": 問題}])
         文字 = "".join(b.text for b in 回應.content if b.type == "text").strip()
-    else:
-        raise RuntimeError("沒有設定 GEMINI_API_KEY 或 ANTHROPIC_API_KEY。")
+    if not 文字:
+        try:  # 免費備援：Gemini 備用金鑰、Groq
+            文字, 模型 = 免費AI備援(系統, 問題, 設定)
+        except RuntimeError as e:
+            if 錯 is not None:
+                raise RuntimeError(f"{錯}（免費備援也失敗：{e}）") from 錯
+            if not str(設定.get("GEMINI_API_KEY", "")).strip():
+                raise RuntimeError("沒有設定 GEMINI_API_KEY、ANTHROPIC_API_KEY 或免費備援（GEMINI_API_KEY_2、GROQ_API_KEY）。")
     if not 文字:
         raise RuntimeError("AI 沒有產生內容，請稍後再試。")
     return 文字, 模型
@@ -7591,6 +7657,10 @@ def 存預估檔(t, 日期, 設定=None):
     否則只存在網站本機（重啟會消失）。回傳是否已永久保存。"""
     import base64, requests
     檔名 = f"eps_forecast_{pd.Timestamp(日期):%Y%m%d}.csv"
+    if not any(str(c).startswith("Y") for c in t.columns):
+        舊, _ = 讀取預估EPS()   # 沿用最新一份自動抓的 Yahoo 分析師共識（Y_、Y人數_ 欄），不然上傳後共識會少一個來源
+        if 舊 is not None and any(c.startswith("Y") for c in 舊.columns):
+            t = t.merge(舊[["code"] + [c for c in 舊.columns if c.startswith("Y")]], on="code", how="outer")
     內容 = t.to_csv(index=False)
     f = 資料夾 / "forecast" / 檔名
     f.parent.mkdir(exist_ok=True)
@@ -7608,21 +7678,34 @@ def 存預估檔(t, 日期, 設定=None):
     return True
 
 
-def _預估共識(t):
-    """一份快照 → 以代號為索引的 A、B、Vera 今年／明年，與 A、B 中位數（預估EPS今年、預估EPS明年）、預估年度。"""
+預估共識來源 = ("A", "B", "Y")   # A、B＝使用者匯出的法人預估；Y＝Yahoo 財經分析師共識（update_data.抓預估EPS 每週自動抓）
+
+
+def _快照來源(t):
+    """一份快照裡有資料的共識來源（A／B／Y）。"""
+    return {c.split("_")[0] for c in t.columns if "_" in c and c.split("_")[0] in 預估共識來源 and t[c].notna().any()}
+
+
+def _預估共識(t, 來源=None):
+    """一份快照 → 以代號為索引的 A、B、Y、Vera 今年／明年，與共識（A、B、Y 有的取中位數：預估EPS今年、預估EPS明年）、預估年度。
+    來源＝只用這幾個來源算共識（比上修下修時，新舊兩份要用同一組來源，才不會因為多了一個來源就看起來像修正）。"""
     年們 = sorted({int(c.split("_")[1]) for c in t.columns if "_" in c and c.split("_")[1].isdigit()})
     if not 年們:
         return None
-    今年 = 年們[0]
     t = t.drop_duplicates("code", keep="last").set_index("code")
     g = lambda c: pd.to_numeric(t[c], errors="coerce") if c in t.columns else pd.Series(np.nan, index=t.index)
-    A, B, V = g(f"A_{今年}"), g(f"B_{今年}"), g(f"Vera_{今年}")
-    A2, B2 = g(f"A_{今年 + 1}"), g(f"B_{今年 + 1}")
+    # 今年度＝有值檔數夠多的最早年度（Yahoo 在年報公布前，少數股票還會列去年度，不能因為那幾檔就把今年度算成去年）
+    檔數 = {y: int(pd.concat([g(f"{s}_{y}") for s in 預估共識來源], axis=1).notna().any(axis=1).sum()) for y in 年們}
+    夠 = [y for y in 年們 if 檔數[y] >= max(檔數.values()) * 0.5]
+    今年 = 夠[0] if 夠 and max(檔數.values()) else 年們[0]
+    用 = [s for s in 預估共識來源 if 來源 is None or s in 來源]
     結果 = pd.DataFrame(index=t.index)
-    結果["預估EPS今年"] = pd.concat([A, B], axis=1).median(axis=1).round(2)
-    結果["預估EPS明年"] = pd.concat([A2, B2], axis=1).median(axis=1).round(2)
-    結果["預估A今年"], 結果["預估B今年"], 結果["預估Vera今年"] = A, B, V
-    結果["預估A明年"], 結果["預估B明年"] = A2, B2
+    結果["預估EPS今年"] = pd.concat([g(f"{s}_{今年}") for s in 用], axis=1).median(axis=1).round(2)
+    結果["預估EPS明年"] = pd.concat([g(f"{s}_{今年 + 1}") for s in 用], axis=1).median(axis=1).round(2)
+    結果["預估A今年"], 結果["預估B今年"], 結果["預估Y今年"] = g(f"A_{今年}"), g(f"B_{今年}"), g(f"Y_{今年}")
+    結果["預估Vera今年"] = g(f"Vera_{今年}")
+    結果["預估A明年"], 結果["預估B明年"], 結果["預估Y明年"] = g(f"A_{今年 + 1}"), g(f"B_{今年 + 1}"), g(f"Y_{今年 + 1}")
+    結果["預估Y人數"] = g(f"Y人數_{今年}")
     結果["預估年度"] = 今年
     return 結果
 
@@ -7633,7 +7716,7 @@ def _修正幅度(新, 舊):
         return ((新 - 舊) / 舊.abs() * 100).where(舊.abs() >= 0.3).round(1)
 
 
-預估分歧門檻 = 30  # A、B 兩源差超過 30% 視為分歧
+預估分歧門檻 = 30  # A、B、Y 各來源最高減最低超過 30% 視為分歧
 
 
 def 預估EPS表():
@@ -7652,28 +7735,31 @@ def 預估EPS表():
         return None
     今年 = int(結果["預估年度"].iloc[0])
     A, B = 結果["預估A今年"], 結果["預估B今年"]
-    結果["預估來源數"] = A.notna().astype(int) + B.notna().astype(int)
+    結果["預估來源數"] = A.notna().astype(int) + B.notna().astype(int) + 結果["預估Y今年"].notna().astype(int)
     結果["預估本業EPS"] = 結果["預估Vera今年"]
     with np.errstate(divide="ignore", invalid="ignore"):
-        分母 = ((A.abs() + B.abs()) / 2).where(lambda s: s >= 0.3)
-        結果["預估分歧%"] = ((A - B).abs() / 分母 * 100).round(0)
+        各源 = pd.concat([A, B, 結果["預估Y今年"]], axis=1)
+        分母 = 各源.abs().mean(axis=1).where(lambda s: s >= 0.3)
+        結果["預估分歧%"] = ((各源.max(axis=1) - 各源.min(axis=1)) / 分母 * 100).where(各源.count(axis=1) >= 2).round(0)
         今 = 結果["預估EPS今年"]
         結果["明年EPS成長%"] = ((結果["預估EPS明年"] / 今 - 1) * 100).where(今 >= 0.3).round(1)
         結果["預估業外占比%"] = ((今 - 結果["預估本業EPS"]) / 今.abs() * 100).where(今 >= 0.3).round(0)
     結果["預估資料日"] = 日
     # 跟前一份快照比：上修／下修
     舊表, 舊日 = 讀取預估EPS(-2)
-    舊 = _預估共識(舊表) if 舊表 is not None else None
+    同源 = _快照來源(t) & _快照來源(舊表) if 舊表 is not None else set()
+    舊 = _預估共識(舊表, 同源) if 同源 else None
     if 舊 is not None:
         舊 = 舊.reindex(結果.index)
+        同 = _預估共識(t, 同源).reindex(結果.index)   # 新的一份也只用兩份都有的來源比，才是真正的修正
         舊年 = int(舊["預估年度"].dropna().iloc[0]) if 舊["預估年度"].notna().any() else 今年
         if 舊年 == 今年:
             結果["前期預估EPS今年"] = 舊["預估EPS今年"]
-            結果["預估修正%"] = _修正幅度(結果["預估EPS今年"], 舊["預估EPS今年"])
-            結果["明年預估修正%"] = _修正幅度(結果["預估EPS明年"], 舊["預估EPS明年"])
+            結果["預估修正%"] = _修正幅度(同["預估EPS今年"], 舊["預估EPS今年"])
+            結果["明年預估修正%"] = _修正幅度(同["預估EPS明年"], 舊["預估EPS明年"])
         elif 舊年 == 今年 - 1:
             結果["前期預估EPS今年"] = 舊["預估EPS明年"]
-            結果["預估修正%"] = _修正幅度(結果["預估EPS今年"], 舊["預估EPS明年"])
+            結果["預估修正%"] = _修正幅度(同["預估EPS今年"], 舊["預估EPS明年"])
         結果["前期資料日"] = 舊日
     # 跟已公布的今年累計 EPS 對照
     e = 近四季EPS表()
@@ -7720,8 +7806,12 @@ def 預估修正驗證(價=None, 天數=20, 門檻=2.0, 最少檔數=10):
         釋放記憶體()
     列們 = []
     for (舊日, 舊檔), (新日, 新檔) in zip(檔們[:-1], 檔們[1:]):
-        舊 = _預估共識(pd.read_csv(舊檔, dtype={"code": str}))
-        新 = _預估共識(pd.read_csv(新檔, dtype={"code": str}))
+        舊表 = pd.read_csv(舊檔, dtype={"code": str})
+        新表 = pd.read_csv(新檔, dtype={"code": str})
+        同源 = _快照來源(舊表) & _快照來源(新表)
+        if not 同源:
+            continue
+        舊, 新 = _預估共識(舊表, 同源), _預估共識(新表, 同源)
         if 舊 is None or 新 is None:
             continue
         同年 = 新["預估年度"].iloc[0] == 舊["預估年度"].iloc[0]
@@ -7766,7 +7856,9 @@ def 預估EPS文字(r):
         return ""
     年 = int(g("預估年度")) if pd.notna(g("預估年度")) else ""
     日 = g("預估資料日")
-    說 = [f"市場預估 EPS（使用者匯出的全市場預估，A、B 兩源中位數，資料日 {pd.Timestamp(日):%Y-%m-%d}）：{年} 年 {今:.2f}"]
+    人 = g("預估Y人數")
+    源 = "A、B 匯出檔" + (f"＋Yahoo 分析師共識（{int(人)} 位）" if pd.notna(人) and 人 > 0 else "") + "的中位數"
+    說 = [f"市場預估 EPS（{源}，資料日 {pd.Timestamp(日):%Y-%m-%d}）：{年} 年 {今:.2f}"]
     if pd.notna(g("預估EPS明年")):
         說.append(f"{年 + 1 if 年 else '明'} 年 {g('預估EPS明年'):.2f}")
     if pd.notna(g("預估本益比")):
@@ -7775,7 +7867,7 @@ def 預估EPS文字(r):
         說.append(f"本業（業內）預估 EPS {g('預估本業EPS'):.2f}"
                   + (f"，預估業外約占 {g('預估業外占比%'):.0f}%" if pd.notna(g("預估業外占比%")) else ""))
     if pd.notna(g("預估分歧%")) and g("預估分歧%") > 預估分歧門檻:
-        說.append(f"兩源差 {g('預估分歧%'):.0f}%（分歧大）")
+        說.append(f"各來源差 {g('預估分歧%'):.0f}%（分歧大）")
     if pd.notna(g("隱含剩餘EPS")):
         說.append(f"已公布累計 {g('已公布累計EPS'):.2f}（至 {g('累計至')}），全年預估隱含後面還要賺 {g('隱含剩餘EPS'):.2f}"
                   + (f"，平均每季比最新一季 {g('隱含季成長%'):+.0f}%" if pd.notna(g("隱含季成長%")) else ""))
