@@ -40,6 +40,9 @@ def 呼叫(金鑰, 模型, 網址, fps, 逾時, 思考):
     u = j.get("usageMetadata", {})
     細 = {d.get("modality"): d.get("tokenCount") for d in u.get("promptTokensDetails", [])}
     文字 = ai.engine._Gemini文字(r)
+    i = 文字.rfind("一、基本資料")
+    if i > 0:
+        文字 = 文字[i:]   # 有時會把思考過程寫在前面，只留最後一份正式整理
     return {"狀態": 200, "秒": 秒, "模型版本": j.get("modelVersion"), "輸入": u.get("promptTokenCount"),
             "影像": 細.get("VIDEO"), "聲音": 細.get("AUDIO"), "輸出": u.get("candidatesTokenCount"),
             "思考": u.get("thoughtsTokenCount"), "約分鐘": round((細.get("AUDIO") or 0) / 32 / 60, 1)}, 文字
