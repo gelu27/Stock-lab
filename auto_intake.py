@@ -348,7 +348,7 @@ def 併入同日(舊們, v):
     return engine.合併網紅說法(舊們, [v])
 
 
-短片每批 = 8
+短片每批 = 5   # 12/06 實測 8 支一次會超過 10 分鐘等候，改 5 支
 
 
 def 是短片(vid, 標題=""):
@@ -415,6 +415,7 @@ def 收影片(設):
     模型 = 設.get("GEMINI_MODEL") or "gemini-flash-latest"
     新, 失敗, 開始, 待人工 = [], 0, time.time(), []
     狀態 = {"第幾把": 0}
+    忙線重試 = set()
 
     def 呼叫(部分們):
         內容 = {"contents": [{"role": "user", "parts": 部分們}],
@@ -490,6 +491,10 @@ def 收影片(設):
             print(f"  （{time.time() - t0:.0f} 秒）", flush=True)
         except Exception as e:
             print(f"  失敗（{time.time() - t0:.0f} 秒）：{e!r}", flush=True)
+            if "忙線" in str(e) and 組[0][0] not in 忙線重試:   # Gemini 忙線：排到最後再試一次
+                忙線重試.add(組[0][0])
+                工作.append(組)
+                continue
             if len(組) > 1 and "額度" not in str(e):   # 打包整批失敗（例如太長）：拆成一支一次
                 工作 = [[項] for 項 in 組] + 工作
                 continue
@@ -567,7 +572,7 @@ if __name__ == "__main__":
         if 模式 in ("all", 名):
             try:
                 _, 敗 = 函(設)
-                if 敗:
+                if 敗 and 名 != "videos":   # 影片失敗（忙線、逾時）沒記成已看，下一輪會自動重試，不另外發 LINE
                     出錯.append(f"{名}：{敗} 筆失敗")
             except Exception as e:
                 traceback.print_exc()
