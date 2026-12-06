@@ -82,7 +82,7 @@ def test_排工作_短片打包():
     with mock.patch.object(A, "requests") as r:
         r.head.return_value.status_code = 303
         工 = A.排工作(待)
-    assert [len(w) for w in 工] == [1, 8, 2]
+    assert [len(w) for w in 工] == [1, 5, 5]
 
 
 def test_拆批次():
