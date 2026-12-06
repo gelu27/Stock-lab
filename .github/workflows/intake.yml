@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "videos＝只影片、all＝影片＋券商、brokers＝只券商、usage＝傳用量小卡、probe＝只測試不寫入"
+        description: "videos＝只影片、all＝影片＋券商、brokers＝只券商、usage＝傳用量小卡、probe／probebatch＝只測試不寫入"
         default: videos
       urls:
         description: "要立刻處理的 YouTube 網址（空白分隔，可留空）"
@@ -35,7 +35,7 @@ jobs:
           python-version: "3.12"
       - run: pip install pandas numpy requests pyarrow pypinyin youtube-transcript-api
       - run: |
-          if [ "${{ github.event.inputs.mode }}" = "probe" ]; then python -u intake_probe.py; else python -u auto_intake.py ${{ github.event.inputs.mode || 'videos' }}; fi
+          if [ "${{ github.event.inputs.mode }}" = "probe" ]; then python -u intake_probe.py; elif [ "${{ github.event.inputs.mode }}" = "probebatch" ]; then PROBE_BATCH=1 python -u intake_probe.py; else python -u auto_intake.py ${{ github.event.inputs.mode || 'videos' }}; fi
         env:
           GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}

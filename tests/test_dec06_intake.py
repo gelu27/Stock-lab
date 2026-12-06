@@ -69,8 +69,47 @@ def test_額度用完換第二把金鑰(monkeypatch):
     monkeypatch.setattr(engine, "Gemini呼叫", 假呼叫)
     monkeypatch.setattr(A, "_通知", lambda *a, **k: None)
     monkeypatch.setattr(A, "取字幕", lambda v: None)
+    monkeypatch.setattr(A, "是短片", lambda v, t="": False)
     monkeypatch.setattr(A, "_額度夠", lambda s, f: True)
     assert A.收影片({"GEMINI_API_KEY": "k1", "GEMINI_API_KEY_2": "k2"}) == (1, 0)
     assert 用過 == ["k1", "k2"]
     v = 存["influencer_notes.json"]["影片"][0]
     assert v["來源"] == "自動收件" and v["股票"][0]["代號"] == "2330"
+
+
+def test_排工作_短片打包():
+    待 = [(f"s{i}", f"u{i}", f"短 #shorts {i}", "2026-12-04") for i in range(10)] + [("L", "uL", "長片", "2026-12-04")]
+    with mock.patch.object(A, "requests") as r:
+        r.head.return_value.status_code = 303
+        工 = A.排工作(待)
+    assert [len(w) for w in 工] == [1, 8, 2]
+
+
+def test_拆批次():
+    文 = "思考…=====影片 1=====草稿\n=====影片 1=====\n一、基本資料\n三、提到的股票\nA\n=====影片 2=====\n沒有第三段"
+    段 = A.拆批次(文, 3)
+    assert 段[0].startswith("一、基本資料") and 段[1] is None and 段[2] is None
+
+
+def test_打包缺的改一支一次(monkeypatch):
+    存 = {"video_sources.json": {"網址": ["https://youtu.be/aaaaaaaaaaa", "https://youtu.be/bbbbbbbbbbb"]}}
+    monkeypatch.setattr(engine, "讀取設定檔", lambda s, f: dict(存.get(f, {})))
+    monkeypatch.setattr(engine, "儲存設定檔", lambda s, f, c, m="": 存.__setitem__(f, c))
+    今 = pd.DataFrame({"date": [pd.Timestamp("2026-12-04")], "code": ["2330"], "name": ["台積電"]})
+    monkeypatch.setattr(engine, "讀取資料庫", lambda **k: 今)
+    次 = []
+
+    def 假呼叫(內容, 金鑰, *a, **k):
+        片 = [p for p in 內容["contents"][0]["parts"] if "file_data" in p]
+        次.append(len(片))
+        回 = mock.Mock()
+        文 = ("=====影片 1=====\n" + 整理 + "\n=====影片 2=====\n亂碼") if len(片) > 1 else 整理
+        回.json.return_value = {"candidates": [{"content": {"parts": [{"text": 文}]}}]}
+        return 回, "m"
+    monkeypatch.setattr(engine, "Gemini呼叫", 假呼叫)
+    monkeypatch.setattr(A, "取字幕", lambda v: None)
+    monkeypatch.setattr(A, "是短片", lambda v, t="": True)
+    monkeypatch.setattr(A, "_額度夠", lambda s, f: True)
+    assert A.收影片({"GEMINI_API_KEY": "k"}) == (2, 0)
+    assert 次 == [2, 1]   # 先打包 2 支，缺的那支再單獨做
+    assert set(存["intake_seen.json"]["影片"]) == {"aaaaaaaaaaa", "bbbbbbbbbbb"}

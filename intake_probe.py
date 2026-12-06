@@ -91,5 +91,38 @@ def main():
             f.write(f"| {r['頻道']} | {r['標題']} | {r['模型']} | {r['金鑰']} | {r['狀態']} | {r['秒']} | {r.get('約分鐘')} | {r.get('輸入')} | {r['解析股票數']} |\n")
 
 
+
+
+
+def 打包測試():
+    """PROBE_BATCH=1：用自動收件同一套排法（長片一支、短片打包），只印結果不寫入。"""
+    設 = ai._設定()
+    金鑰 = engine.清理金鑰(os.environ.get("GEMINI_API_KEY_2") or os.environ.get("GEMINI_API_KEY"))
+    待 = ai.影片清單(設, set(), 天數=0 if os.environ.get("VIDEO_URLS", "").strip() else 2, 略過直播=False)
+    工作 = ai.排工作(待[: int(os.environ.get("PROBE_MAX") or 12)])
+    print(f"排成 {len(工作)} 次：" + str([len(w) for w in 工作]))
+    今 = engine.讀取資料庫(最近天數=7)
+    今 = 今[今["date"] == 今["date"].max()]
+    名稱表 = dict(zip(今["name"], 今["code"]))
+    for 組 in 工作:
+        if len(組) == 1:
+            continue   # 長片前面已經測過，這裡只測打包
+        部分們 = [{"file_data": {"file_uri": u}, "video_metadata": {"fps": ai.影片取樣fps}} for _, u, _, _ in 組]
+        內容 = {"contents": [{"role": "user", "parts": 部分們 + [{"text": ai.批次說明(len(組)) + ai.網紅指令 + ai.自動格式補充}]}],
+              "generationConfig": {"temperature": 0.2, "maxOutputTokens": 30000, "mediaResolution": "MEDIA_RESOLUTION_LOW",
+                                 "thinkingConfig": {"thinkingLevel": "low"}}}
+        t0 = time.time()
+        r = requests.post("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent",
+                          headers={"x-goog-api-key": 金鑰}, json=內容, timeout=600)
+        print(f"打包 {len(組)} 支：狀態 {r.status_code}，{time.time() - t0:.0f} 秒，用量 {r.json().get('usageMetadata', {}).get('promptTokenCount') if r.ok else r.text[:200]}")
+        if not r.ok:
+            continue
+        文 = "".join(p.get("text", "") for p in r.json()["candidates"][0]["content"]["parts"] if not p.get("thought"))
+        for (vid, u, t, _), 段 in zip(組, ai.拆批次(文, len(組))):
+            v = engine.解析影片整理(ai.清理整理(段), 名稱表) if 段 else None
+            print(f"結果 {vid} {t[:30]}：" + (f"{len(v['股票'])} 檔股票" if v else "沒整理到"))
+        print("=====打包全文=====\n" + 文[:6000] + "\n=====打包全文結束=====")
+
+
 if __name__ == "__main__":
-    main()
+    打包測試() if os.environ.get("PROBE_BATCH") == "1" else main()
