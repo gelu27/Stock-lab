@@ -31,8 +31,11 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install pandas numpy requests pyarrow pypinyin youtube-transcript-api
-      - run: python -u auto_intake.py ${{ github.event.inputs.mode || 'all' }}
+      - run: |
+          if [ "${{ github.event.inputs.mode }}" = "probe" ]; then python -u intake_probe.py; else python -u auto_intake.py ${{ github.event.inputs.mode || 'all' }}; fi
         env:
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          PROBE_MODELS: ${{ vars.PROBE_MODELS }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
