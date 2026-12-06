@@ -85,3 +85,5 @@ jobs:
         run: python tests/test_nov26.py
       - name: 兩大報 1204：連續創高月數、報紙點名股與資料對照
         run: python tests/test_dec04.py
+      - name: 財報進度優於／低於預期、庫存自選股行事曆、投資論點追蹤、晨報三段式
+        run: python tests/test_dec06.py

@@ -1641,7 +1641,7 @@ def 警示表(版本鍵):
 
 @st.cache_data(show_spinner=False)
 def 日程資料(代號們, 版本鍵, 天數=30):
-    return engine.重要日程(代號們, 天數)
+    return engine.關注日程(代號們, 天數)
 
 
 @st.cache_resource
