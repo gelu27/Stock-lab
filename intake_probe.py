@@ -49,7 +49,7 @@ def main():
     設 = ai._設定()
     金鑰們 = [engine.清理金鑰(os.environ.get(k)) for k in ("GEMINI_API_KEY", "GEMINI_API_KEY_2") if os.environ.get(k, "").strip()]
     print(f"金鑰 {len(金鑰們)} 把")
-    模型們 = [m for m in (os.environ.get("PROBE_MODELS") or "gemini-flash-lite-latest").split(",") if m]
+    模型們 = [m for m in (os.environ.get("PROBE_MODELS") or "gemini-flash-latest").split(",") if m]
     fps = float(os.environ.get("PROBE_FPS") or 0.2)
     思考 = os.environ.get("PROBE_THINKING", "low")
     上限 = int(os.environ.get("PROBE_MAX") or 6)
