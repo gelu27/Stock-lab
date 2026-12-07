@@ -10506,6 +10506,33 @@ def 報紙重點文字(標註, 筆數=10):
     return "\n".join(行們)
 
 
+def 報紙重點LINE(標註, 筆數=10):
+    """LINE 手機排版：每則頭條「編號＋標題〔報〕」一行、點名股另起一行（漲跌｜外資｜營收）。
+    同一檔股票只完整列一次，之後只寫「代號 名稱（見上）」。數字與內容和 報紙重點文字 相同，只改排版。"""
+    import re as _re
+    if 標註 is None or not len(標註):
+        return ""
+    t = 標註.assign(有股=標註["網站資料"].str.len() > 0).sort_values(["有股", "日期"], ascending=False).head(筆數)
+    行們 = [f"📰 兩大報頭條（{len(標註)} 則挑 {len(t)} 則）", "━━━━━━━━━━"]
+    已列 = set()
+    for i, (_, r) in enumerate(t.iterrows(), 1):
+        行們.append(f"{i}. {r['標題'][:40]}〔{r['報紙'][:1]}〕")
+        for 片 in [x for x in str(r["網站資料"]).split("；") if x]:
+            配 = _re.match(r"(\d{4,6})(\S+?)(?=\s|$)", 片)
+            代 = 配.group(1) if 配 else 片
+            if 代 in 已列:
+                行們.append(f"   ▸ {配.group(1)} {配.group(2)}（見上）" if 配 else f"   ▸ {片}（見上）")
+                continue
+            已列.add(代)
+            欄們 = [x for x in 片.split("、") if x]
+            頭 = 欄們[0]
+            if 配:
+                頭 = f"{配.group(1)} {頭[len(配.group(1)):]}"
+            行們.append("   ▸ " + "｜".join([頭] + 欄們[1:]))
+        行們.append("")
+    return "\n".join(行們).rstrip()
+
+
 Permit關鍵字 = '"data center" (permit OR moratorium OR pause OR "interconnection" OR ERCOT)'
 
 
