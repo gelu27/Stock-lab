@@ -49,7 +49,7 @@ def test_併入同日不覆蓋():
     assert len(A.併入同日(結, dict(新))[0]["股票"]) == 2   # 同一支再收一次不重複
 
 
-def test_額度用完換第二把金鑰(monkeypatch):
+def test_額度用完換金鑰再換省額度模型(monkeypatch):
     存 = {"video_sources.json": {"網址": ["https://youtu.be/abcdefghijk"]}}
     monkeypatch.setattr(engine, "讀取設定檔", lambda s, f: dict(存.get(f, {})))
     monkeypatch.setattr(engine, "儲存設定檔", lambda s, f, c, m="": 存.__setitem__(f, c))
@@ -59,11 +59,11 @@ def test_額度用完換第二把金鑰(monkeypatch):
     回.json.return_value = {"candidates": [{"content": {"parts": [{"text": "想一下", "thought": True}, {"text": 整理}]}}]}
     用過 = []
 
-    def 假呼叫(內容, 金鑰, *a, **k):
-        用過.append(金鑰)
+    def 假呼叫(內容, 金鑰, 模型, *a, **k):
+        用過.append((金鑰, 模型))
         assert k["逾時"] == A.影片逾時秒
         assert 內容["contents"][0]["parts"][0]["video_metadata"]["fps"] == A.影片取樣fps
-        if 金鑰 == "k1":
+        if 模型 == "gemini-flash-latest":   # Flash 兩把都用完 → 改 Flash-Lite
             raise RuntimeError("Gemini 額度或每分鐘字數上限用完了")
         return 回, "m"
     monkeypatch.setattr(engine, "Gemini呼叫", 假呼叫)
@@ -72,7 +72,7 @@ def test_額度用完換第二把金鑰(monkeypatch):
     monkeypatch.setattr(A, "是短片", lambda v, t="": False)
     monkeypatch.setattr(A, "_額度夠", lambda s, f: True)
     assert A.收影片({"GEMINI_API_KEY": "k1", "GEMINI_API_KEY_2": "k2"}) == (1, 0)
-    assert 用過 == ["k1", "k2"]
+    assert 用過 == [("k2", "gemini-flash-latest"), ("k1", "gemini-flash-latest"), ("k2", "gemini-flash-lite-latest")]
     v = 存["influencer_notes.json"]["影片"][0]
     assert v["來源"] == "自動收件" and v["股票"][0]["代號"] == "2330"
 
