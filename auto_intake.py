@@ -412,29 +412,40 @@ def 收影片(設):
     今 = 今[今["date"] == 今["date"].max()]
     名稱表 = dict(zip(今["name"], 今["code"]))
     名表 = dict(zip(今["code"], 今["name"]))
-    模型 = 設.get("GEMINI_MODEL") or "gemini-flash-latest"
+    長片模型 = os.environ.get("INTAKE_MODEL") or "gemini-flash-latest"
+    省模型 = os.environ.get("INTAKE_LITE_MODEL") or "gemini-flash-lite-latest"
     新, 失敗, 開始, 待人工 = [], 0, time.time(), []
-    狀態 = {"第幾把": 0}
+    用盡 = set()   # (模型, 金鑰) 今天額度用完的組合
     忙線重試 = set()
 
-    def 呼叫(部分們):
+    def 呼叫(部分們, 短片=False):
+        """長片先用 Flash（品質好），額度用完或忙線就改 Flash-Lite；短片打包直接用 Flash-Lite（每天 500 次，最省）。
+        第 2 把金鑰先用：第 1 把網站其他 AI 功能也在用。"""
         內容 = {"contents": [{"role": "user", "parts": 部分們}],
               "generationConfig": {"temperature": 0.2, "maxOutputTokens": 30000,
                                  "mediaResolution": "MEDIA_RESOLUTION_LOW",   # 低解析度：影片用的字數約少 2/3，省額度
                                  "thinkingConfig": {"thinkingLevel": "low"}}}
-        while True:
+        模型們 = [省模型] if 短片 else [長片模型, 省模型]
+        組合 = [(m, k) for m in 模型們 for k in reversed(金鑰們) if (m, k) not in 用盡]
+        最後 = None
+        for m, k in 組合:
             try:
-                # 不換模型；遇到 429（每分鐘上限）等 65 秒再試一次，還是不行就換下一把金鑰
-                回應, _ = engine.Gemini呼叫(內容, 金鑰們[狀態["第幾把"]], 模型, 每個試幾次=2, 逾時=影片逾時秒, 換模型=False, 等429秒=65)
-                break
+                # 遇到 429（每分鐘上限）等 65 秒再試一次，還是不行就換下一把金鑰／省額度模型
+                回應, _ = engine.Gemini呼叫(內容, k, m, 每個試幾次=2, 逾時=影片逾時秒, 換模型=False, 等429秒=65)
+                if m != 模型們[0]:
+                    print(f"  改用 {m} 完成", flush=True)
+                候選 = (回應.json().get("candidates") or [{}])[0]
+                return "".join(p.get("text", "") for p in (候選.get("content") or {}).get("parts", []) if not p.get("thought")).strip()
             except RuntimeError as e:
-                if "額度" in str(e) and 狀態["第幾把"] + 1 < len(金鑰們):
-                    狀態["第幾把"] += 1
-                    print(f"  第 {狀態['第幾把']} 把金鑰額度用完，改用下一把", flush=True)
+                最後 = e
+                if "額度" in str(e):
+                    用盡.add((m, k))
+                    print(f"  {m} 第 {金鑰們.index(k) + 1} 把金鑰額度用完，換下一個", flush=True)
+                    continue
+                if "忙線" in str(e):
                     continue
                 raise
-        候選 = (回應.json().get("candidates") or [{}])[0]
-        return "".join(p.get("text", "") for p in (候選.get("content") or {}).get("parts", []) if not p.get("thought")).strip()
+        raise 最後 or RuntimeError("Gemini 額度用完了")
 
     def 收下(項, 文字):
         vid, 網址, 標題, 日期 = 項
@@ -482,7 +493,7 @@ def 收影片(設):
                     raise RuntimeError("解析不出「三、提到的股票」")
             else:
                 部分們 = [{"file_data": {"file_uri": u}, "video_metadata": {"fps": 影片取樣fps}} for _, u, _, _ in 組]
-                文字 = 呼叫(部分們 + [{"text": 批次說明(len(組)) + 網紅指令 + 自動格式補充}])
+                文字 = 呼叫(部分們 + [{"text": 批次說明(len(組)) + 網紅指令 + 自動格式補充}], 短片=True)
                 段們 = 拆批次(文字, len(組))
                 沒成 = [項 for 項, 段 in zip(組, 段們) if not (段 and 收下(項, 段))]
                 if 沒成:   # 打包的回答缺了幾支：那幾支改成一支一次重做
