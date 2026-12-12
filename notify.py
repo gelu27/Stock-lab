@@ -1592,8 +1592,33 @@ def 大盤解讀(模式):
         engine.儲存大盤解讀(設定, 模式, 內容, 模型)
     except Exception as e:
         print("存檔失敗：", repr(e))
-    文字 = re.sub(r"^#+\s*", "▍", engine.拆解解讀條件(內容)[0], flags=re.M).replace("**", "")
-    推播(f"🧠 {模式}大盤解讀（{dt.datetime.now(台北):%m/%d %H:%M}）\n\n{文字}" + (f"\n\n{報紙}" if 報紙 else ""), "大盤解讀")
+    文字 = 解讀排版(engine.拆解解讀條件(內容)[0])
+    try:
+        報紙LINE = engine.報紙重點LINE(engine.報紙重點(), 筆數=10) if 報紙 else ""
+    except Exception as e:
+        print("兩大報排版失敗：", repr(e))
+        報紙LINE = 報紙
+    推播(f"🧠 {模式}大盤解讀（{dt.datetime.now(台北):%m/%d %H:%M}）\n\n{文字}" + (f"\n\n{報紙LINE}" if 報紙LINE else ""), "大盤解讀")
+
+
+def 解讀排版(內容):
+    """AI 解讀 Markdown → LINE 手機排版：標題換成圖示＋分隔線、條列用「・」、拿掉粗體符號、壓掉多餘空行。只改排版不改內容。"""
+    import re
+    圖示 = [("一句話結論", "🎯"), ("昨晚", "🌙"), ("今天要看的條件", "✅"), ("今天要看", "👀"), ("劇本", "🎬"), ("庫存", "📦"), ("自選", "📦"),
+          ("風險", "⚠️"), ("收盤對答案", "📝"), ("結論", "🎯"), ("條件", "✅")]
+    行們 = []
+    for 行 in str(內容).replace("**", "").split("\n"):
+        配 = re.match(r"^#+\s*(.+?)\s*$", 行)
+        if 配:
+            標 = re.sub(r"^[一二三四五六七八九十]+、\s*", "", 配.group(1))
+            示 = next((i for k, i in 圖示 if k in 標), "▍")
+            行們 += ["", "━━━━━━━━━━", f"{示} {標}"]
+            continue
+        行 = re.sub(r"^(\s*)[-*•]\s+", lambda m: ("　" if m.group(1) else "") + "・", 行.rstrip())
+        行們.append(行)
+    文 = "\n".join(行們)
+    文 = re.sub(r"\n{3,}", "\n\n", 文).strip()
+    return 文[len("━━━━━━━━━━"):].strip() if 文.startswith("━") else 文
 
 
 def 庫存自選事件文字(天數=3):
@@ -1618,7 +1643,7 @@ def 報紙查詢():
     """LINE 打「報紙」：用回覆（不算額度）傳經濟日報、工商時報近一天頭條＋網站資料對照。"""
     import engine
     try:
-        文字 = engine.報紙重點文字(engine.報紙重點(), 筆數=15)
+        文字 = engine.報紙重點LINE(engine.報紙重點(), 筆數=15)
     except Exception as e:
         文字 = f"⚠️ 抓不到兩大報頭條：{str(e)[:120]}"
     送出([{"type": "text", "text": t} for t in 切段(文字 or "📰 近一天沒有抓到兩大報頭條。")][:5], "個股查詢")
