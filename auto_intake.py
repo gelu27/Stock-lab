@@ -352,10 +352,10 @@ def 掃描重複(影片們):
 
 
 def 每日狀態(設, 影片們=None, 今=None):
-    """寫 influencer_daily.json（近 30 個日期：筆數、來源、有沒有缺）並回傳今天的筆數。
-    開盤日（資料庫最新日期＝今天）卻沒有任何一筆當天的網紅摘要 → LINE 提醒。"""
+    """寫 influencer_daily.json（近 30 個日期：筆數、來源）並回傳「最新開盤日」當天的筆數。
+    收尾排在「開盤日前一晚」（週日～週四 22:40）：檢查資料庫最新的開盤日（週日晚上就是上週五）有沒有網紅摘要，
+    一筆都沒有 → LINE 提醒。"""
     影片們 = 影片們 if 影片們 is not None else engine.讀取網紅說法(設)
-    今 = 今 or dt.datetime.now(台北).date().isoformat()
     表 = {}
     for x in 影片們:
         d = x.get("日期")
@@ -366,21 +366,23 @@ def 每日狀態(設, 影片們=None, 今=None):
         來 = x.get("來源") or "手動"
         e["來源"][來] = e["來源"].get(來, 0) + 1
     近 = {k: 表[k] for k in sorted(表)[-30:]}
-    try:
-        開盤 = str(engine.讀取資料庫(最近天數=7)["date"].max())[:10] == 今
-    except Exception as e:
-        print("讀不到資料庫日期：", repr(e))
-        開盤 = False
-    近["_檢查"] = {"日期": 今, "開盤日": 開盤, "今天筆數": 近.get(今, {}).get("筆數", 0)}
-    engine.儲存設定檔(設, "influencer_daily.json", 近, f"網紅每日狀態 {今}")
-    if 開盤 and not 近["_檢查"]["今天筆數"]:
-        _通知(f"⚠️ {今} 是開盤日，但網紅摘要還沒有任何一支當天的影片。\n"
-            "自動收件已再補跑一次；若 22:00 後仍沒有，可到 04 網紅收件匣手動貼 Gemini 整理。", "網紅每日檢查")
-    return 近["_檢查"]["今天筆數"]
+    目標 = 今
+    if not 目標:
+        try:
+            目標 = str(engine.讀取資料庫(最近天數=7)["date"].max())[:10]
+        except Exception as e:
+            print("讀不到資料庫日期：", repr(e))
+    n = 近.get(目標, {}).get("筆數", 0) if 目標 else 0
+    近["_檢查"] = {"最新開盤日": 目標, "當日筆數": n, "檢查於": dt.datetime.now(台北).isoformat(timespec="minutes")}
+    engine.儲存設定檔(設, "influencer_daily.json", 近, f"網紅每日狀態 {目標}")
+    if 目標 and not n:
+        _通知(f"⚠️ 最新開盤日 {目標} 還沒有任何一支網紅摘要。\n"
+            "自動收件已再補跑一次；可到 04 網紅收件匣手動貼 Gemini 整理。", "網紅每日檢查")
+    return n
 
 
 def 每日整理(設):
-    """22:40 收尾：補跑一次影片收件 → 去重掃描 → 寫每日狀態（沒更新就 LINE 提醒）。"""
+    """開盤日前一晚（週日～週四）22:40 收尾：補跑一次影片收件 → 去重掃描 → 寫每日狀態（沒更新就 LINE 提醒）。"""
     try:
         收影片(設)
     except Exception:
