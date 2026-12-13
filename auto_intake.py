@@ -234,8 +234,19 @@ def 影片清單(設, 已看影片, 天數=3, 略過直播=True, 略過已整理
     略過 = [k for k in (來源.get("略過關鍵字") or ["直播"]) if k]   # 直播常常好幾個小時，額度吃不消
     整理 = 已整理清單(設) if 略過已整理 else []
     名稱們 = 雲端名稱清單(設) if 略過已整理 else []
+    現在 = dt.datetime.now(台北)
+
+    def 可能直播中(v):
+        """標題有「直播」且發布不到 18 小時 → 可能還在播，先略過；超過 18 小時視為已結束，當一般影片整理（12/13 TAi：不要漏直播回放）。"""
+        if not (略過直播 and any(k in v[2] for k in 略過)):
+            return False
+        發 = 發布排序.get(v[0])
+        if not 發:
+            return True
+        return (現在 - dt.datetime.fromisoformat(發)).total_seconds() < 18 * 3600
+
     def 要處理(v):
-        return v[0] not in 已看影片 and not (略過直播 and any(k in v[2] for k in 略過))
+        return v[0] not in 已看影片 and not 可能直播中(v)
     待 = [v for v in 結果.values() if 要處理(v)]
     if 整理 or 名稱們:
         已有 = 比對雲端檔名(待, 名稱們) if 名稱們 else set()
@@ -387,6 +398,14 @@ def 每日整理(設):
         收影片(設)
     except Exception:
         traceback.print_exc()
+    try:   # 收尾時還沒整理的影片：合成一則 LINE 附連結（你在 22:00 前沒來得及處理的，隔天開盤前還能手動補）
+        表, 已看影片, _ = _已看(設)
+        剩 = 影片清單(設, 已看影片, 略過已整理=True)
+        if 剩:
+            _通知("🎬 仍有 %d 支影片沒整理（自動失敗或額度用完），可貼 Gemini 手動整理：\n" % len(剩)
+                + "\n".join(f"{頻道名.get(v[0], '')}｜{v[2][:30]}\n{v[1]}" for v in 剩[:8]), "網紅每日檢查")
+    except Exception as e:
+        print("剩餘影片檢查失敗：", repr(e))
     影片們 = engine.讀取網紅說法(設)
     清, 說明 = 掃描重複(影片們)
     if 說明:
