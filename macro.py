@@ -540,6 +540,43 @@ def 費半大跌統計(長, K, 單日門檻=-5.0, 深跌門檻=-15.0, 起="2000-
     return {"日期": 最新日, "單日%": float(日.iloc[-1]), "距60日高%": float(撤.iloc[-1]), "表": pd.DataFrame(列們)}
 
 
+def 標普大跌統計(長, K, 單日門檻=-2.5, 起="1994-01-01"):
+    """（2026-12-13 言論查核）最新一天標普 500 單日跌 ≤ 單日門檻% 時，統計歷史上同樣情況之後台股 1／5／20 日表現。
+    長＝讀取費半長線()（含 ^GSPC）；K＝加權日 K（最好先用 engine.讀取長期指數 接上 2000 年以來）。沒有觸發就回傳 None。
+    台股只有 2000 年以後的資料，所以實際樣本從 2000 年算起。"""
+    if 長 is None or "^GSPC" not in 長 or K is None or len(K) < 300:
+        return None
+    s = 長["^GSPC"].dropna()
+    if len(s) < 300:
+        return None
+    K = K.sort_values("date").drop_duplicates("date").set_index("date")["close"]
+    日 = s.pct_change() * 100
+    if not 日.iloc[-1] <= 單日門檻:
+        return None
+    最新日 = s.index[-1]
+    歷 = 日.index[(日.index >= pd.Timestamp(起)) & (日.index < 最新日)]
+    d = 日.reindex(歷)
+    列們 = [_彙總(K, 歷, "全部日子（基準）"), _彙總(K, d[d <= 單日門檻].index, f"標普單日 ≤ {單日門檻:g}%")]
+    return {"日期": 最新日, "單日%": float(日.iloc[-1]), "表": pd.DataFrame(列們)}
+
+
+def 晨報實測句(美, 期貨未平倉):
+    """（2026-12-13 言論查核）晨報附「資料庫實測值」：文章常轉述的 WTI 原油、外資台股期貨淨未平倉，直接給資料庫的數字與日期。
+    美＝engine.讀取美股()；期貨未平倉＝engine.讀取期貨未平倉()。回傳字串清單（可能是空的）。"""
+    句們 = []
+    if 美 is not None and "原油" in 美:
+        s = 美["原油"].dropna()
+        if len(s) >= 2:
+            幅 = (s.iloc[-1] / s.iloc[-2] - 1) * 100
+            句們.append(f"WTI 原油 {s.index[-1]:%m/%d} 收 {s.iloc[-1]:.2f} 美元（{幅:+.1f}%）")
+    if 期貨未平倉 is not None and "foreign_oi" in 期貨未平倉:
+        o = 期貨未平倉["foreign_oi"].dropna()
+        if len(o):
+            近 = o.iloc[-60:]
+            句們.append(f"外資台股期貨淨未平倉 {o.iloc[-1]:+,.0f} 口（{o.index[-1]:%m/%d}；近 {len(近)} 日最深 {近.min():+,.0f} 口）")
+    return 句們
+
+
 def ADR溢價位階(美, 匯率, 台積):
     """台積電 ADR 溢價（1 ADR＝5 股）的歷史位置。美＝engine.讀取美股()；匯率＝engine.讀取匯率()；台積＝2330 收盤（index 日期）。"""
     if 美 is None or "台積電 ADR" not in 美 or 匯率 is None or 台積 is None or not len(台積):
