@@ -6985,11 +6985,28 @@ def 儲存網紅說法(設定, 影片們):
     return 儲存設定檔(設定, "influencer_notes.json", {"影片": 影片們}, f"網紅說法 {len(影片們)} 支")
 
 
+def _併入網紅筆(舊筆, 新筆):
+    """手動貼上（沒有影片網址）遇到同頻道同日已有的自動收件筆：股票、條件、紅旗、字彙檢核併進去，不蓋掉。"""
+    已 = {(s.get("代號") or s.get("名稱"), s.get("看法")) for s in 舊筆.get("股票", [])}
+    舊筆["股票"] = list(舊筆.get("股票", [])) + [s for s in 新筆.get("股票", []) if (s.get("代號") or s.get("名稱"), s.get("看法")) not in 已]
+    舊筆["條件"] = list(舊筆.get("條件", [])) + [c for c in 新筆.get("條件", []) if c not in 舊筆.get("條件", [])]
+    舊筆["條件數"] = len(舊筆["條件"]) if 舊筆["條件"] else max(int(舊筆.get("條件數") or 0), int(新筆.get("條件數") or 0))
+    舊筆["紅旗"] = sorted(set(舊筆.get("紅旗", [])) | set(新筆.get("紅旗", [])))
+    舊筆["查核"] = list(舊筆.get("查核", [])) + [c for c in 新筆.get("查核", []) if c not in 舊筆.get("查核", [])]
+    舊筆["字彙檢核"] = list(舊筆.get("字彙檢核", [])) + [c for c in 新筆.get("字彙檢核", []) if c not in 舊筆.get("字彙檢核", [])]
+    舊筆["來源"] = "自動收件＋手動"
+    return 舊筆
+
+
 def 合併網紅說法(舊, 新):
     鍵 = lambda x: (x.get("頻道"), x.get("日期"))
     表 = {鍵(x): x for x in 舊}
     for x in 新:
-        表[鍵(x)] = x
+        原 = 表.get(鍵(x))
+        if 原 and 原.get("影片") and not x.get("影片"):
+            表[鍵(x)] = _併入網紅筆(原, x)   # 手動貼上沒有網址：併入、不覆蓋自動收件那筆
+        else:
+            表[鍵(x)] = x
     return sorted(表.values(), key=lambda x: str(x.get("日期") or ""), reverse=True)
 
 
