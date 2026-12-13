@@ -113,3 +113,23 @@ def test_打包缺的改一支一次(monkeypatch):
     assert A.收影片({"GEMINI_API_KEY": "k"}) == (2, 0)
     assert 次 == [2, 1]   # 先打包 2 支，缺的那支再單獨做
     assert set(存["intake_seen.json"]["影片"]) == {"aaaaaaaaaaa", "bbbbbbbbbbb"}
+
+
+def test_指令含字彙檢核且解析不受影響():
+    assert "八、字彙檢核" in A.網紅指令 and "八、字彙檢核" in A.批次指令
+    文 = 整理 + "七、矛盾：無\n八、字彙檢核\n- 台績電→台積電（同音）\n- 毛利率 5 億→5%（單位）\n"
+    assert A.抓字彙檢核(文) == ["台績電→台積電（同音）", "毛利率 5 億→5%（單位）"]
+    assert A.抓字彙檢核(整理 + "八、字彙檢核：無") == []
+    assert A.抓字彙檢核(整理) == []
+    v = engine.解析影片整理(文, {"台積電": "2330"})
+    assert v and v["股票"][0]["代號"] == "2330"
+
+
+def test_掃描重複():
+    a = {"頻道": "甲", "日期": "2026-12-10", "標題": "X", "影片": "https://www.youtube.com/watch?v=AAAAAAAAAAA", "股票": [1, 2]}
+    b = {"頻道": "甲", "日期": "2026-12-10", "標題": "X", "影片": "https://youtu.be/AAAAAAAAAAA", "股票": [1]}
+    c = {"頻道": "甲", "日期": "2026-12-10", "標題": "X／Y", "影片": "https://www.youtube.com/watch?v=AAAAAAAAAAA https://www.youtube.com/watch?v=BBBBBBBBBBB", "股票": [1, 2, 3]}
+    清, 說 = A.掃描重複([a, b])
+    assert 清 == [a] and len(說) == 1
+    清, 說 = A.掃描重複([a, c])   # 合併筆含新影片，不能被當重複
+    assert c in 清

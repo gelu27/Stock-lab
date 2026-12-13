@@ -10,6 +10,8 @@ on:
     - cron: "40 4 * * *"
     - cron: "40 10 * * *"
     - cron: "40 13 * * *"
+    # 台灣時間週一～五 22:40 每日收尾：補跑一次影片收件、去重掃描、確認當天網紅摘要有更新（開盤日沒更新會 LINE 提醒）
+    - cron: "40 14 * * 1-5"
   # GitHub 排程常常被延後或跳過（12/07 四次只跑了一次），所以另外跟在「AI 大盤解讀」「更新資料庫」跑完後也執行一次；
   # 重複執行沒關係：做過的影片會跳過，同時間只會跑一個。
   workflow_run:
@@ -18,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "videos＝只影片、all＝影片＋券商、brokers＝只券商、usage＝傳用量小卡、probe／probebatch＝只測試不寫入"
+        description: "daily＝補跑影片＋去重掃描＋當日更新檢查、videos＝只影片、all＝影片＋券商、brokers＝只券商、usage＝傳用量小卡、probe／probebatch＝只測試不寫入"
         default: videos
       urls:
         description: "要立刻處理的 YouTube 網址（空白分隔，可留空）"
@@ -40,7 +42,7 @@ jobs:
           python-version: "3.12"
       - run: pip install pandas numpy requests pyarrow pypinyin youtube-transcript-api
       - run: |
-          if [ "${{ github.event.inputs.mode }}" = "probe" ]; then python -u intake_probe.py; elif [ "${{ github.event.inputs.mode }}" = "probebatch" ]; then PROBE_BATCH=1 python -u intake_probe.py; else python -u auto_intake.py ${{ github.event.inputs.mode || 'videos' }}; fi
+          if [ "${{ github.event.inputs.mode }}" = "probe" ]; then python -u intake_probe.py; elif [ "${{ github.event.inputs.mode }}" = "probebatch" ]; then PROBE_BATCH=1 python -u intake_probe.py; elif [ "${{ github.event.schedule }}" = "40 14 * * 1-5" ]; then python -u auto_intake.py daily; else python -u auto_intake.py ${{ github.event.inputs.mode || 'videos' }}; fi
         env:
           GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}

@@ -5,6 +5,7 @@
 #                                   請 Gemini 抽成 JSON 存進 broker_reports.json
 #   python auto_intake.py all       兩個都跑（排程用）
 #   python auto_intake.py remind    只看頻道 RSS 有沒有新影片，傳 LINE 提醒（連結＋整理指令），不用 Gemini
+#   python auto_intake.py daily    每日收尾：補跑影片收件 → 去重掃描 → 寫 influencer_daily.json（開盤日沒更新就 LINE 提醒）
 #   python auto_intake.py usage     傳 LINE：近 7 天 Gemini 呼叫次數
 # 需要的 Secrets：GEMINI_API_KEY、GITHUB_TOKEN；券商報告另需 GOOGLE_API_KEY、DRIVE_FOLDER_ID。
 # 失敗會傳 LINE 通知；每日呼叫上限 AI_DAILY_CAP（預設 80 次）。
@@ -28,12 +29,18 @@ import engine
 影片取樣fps = 0.2      # 畫面每 5 秒取一格（聲音全收），81 分鐘直播約 19 萬 token，不會超過每分鐘上限
 sys.stdout.reconfigure(line_buffering=True)   # Actions 上才看得到即時進度
 
+字彙檢核指令 = ("八、字彙檢核（最後一段，寫完前面七段再檢查）：把你不確定或可能聽錯寫錯的字彙逐項列出，包含股票名稱與代號對不對得上、"
+            "同音錯字（例：台績電→台積電）、專有名詞與英文縮寫、數字單位（億／萬／兆、%、倍、元）與位數是否可疑；"
+            "格式「原寫法→建議寫法（理由）」，確定沒問題的不用列，完全沒有就寫「無」。"
+            "前面七段裡明顯的同音錯字請直接改正，但不要自己改動數字。")
+
 # 與 views/p04_screener.py 的「網紅指令」相同（網站解析器 engine.解析影片整理 吃這個格式）
 網紅指令 = ("請用繁體中文完整整理這支影片，不要只寫摘要，也不要加入你自己的看法。\n"
           "格式：一、基本資料，頻道、日期（YYYY-MM-DD）、長度各占一行，例如「頻道：xxx」「日期：2026-11-07」。二、逐段內容（時間點、講什麼、理由），保留所有數字。"
           "三、提到的股票（每檔一行：代號 名稱：看多或看空。理由：…，有價位要寫）。四、所有「如果…就…」的判斷條件（有提到股票名稱、均線天數或價位的要原樣寫出來，例如「台積電站回 20 週均線就買回」）。"
           "五、引用的資料來源。六、畫面上的圖表與字卡。七、影片本身前後矛盾或沒說清楚的地方"
-          "（不要用你自己的知識判斷股價、EPS 等數字對不對，你的資料可能不是最新的）。")
+          "（不要用你自己的知識判斷股價、EPS 等數字對不對，你的資料可能不是最新的）。"
+          + 字彙檢核指令)
 
 
 頻道名 = {}   # 影片id → 頻道名稱（RSS 讀到時記下，提醒訊息用）
@@ -245,7 +252,8 @@ def 影片清單(設, 已看影片, 天數=3, 略過直播=True, 略過已整理
           "三、提到的股票（每檔一行：代號 名稱：看多或看空。理由：…，有價位要寫）。"
           "四、所有「如果…就…」的判斷條件（有提到股票名稱、均線天數或價位的要原樣寫出來，例如「台積電站回 20 週均線就買回」）。"
           "五、引用的資料來源。六、畫面上的圖表與字卡。"
-          "七、影片本身前後矛盾或沒說清楚的地方（不要用你自己的知識判斷股價、EPS 等數字對不對，你的資料可能不是最新的）。")
+          "七、影片本身前後矛盾或沒說清楚的地方（不要用你自己的知識判斷股價、EPS 等數字對不對，你的資料可能不是最新的）。"
+          + 字彙檢核指令)
 預設雲端資料夾 = "https://drive.google.com/drive/folders/1OIjaCrzeQ06C2XwsoqKsI4PfetCOIudt"
 
 
@@ -305,6 +313,86 @@ def 清理整理(文字):
         文字 = 文字[i:]
     文字 = re.sub(r"\*\*|^#+\s*", "", 文字, flags=re.M)
     return re.sub(r"^\s*[*]\s+", "", 文字, flags=re.M)
+
+
+def 抓字彙檢核(文字):
+    """第八段「字彙檢核」：回傳 ['原寫法→建議寫法（理由）', …]；寫「無」或沒有這段就是空清單。"""
+    m = re.search(r"八、\s*字彙檢核[^\n：:]*[：:]?(.*)", str(文字 or ""), re.S)
+    if not m:
+        return []
+    行們 = [re.sub(r"^[\s\-•▪·\d.、)）]+", "", x).strip() for x in m.group(1).splitlines()]
+    行們 = [x for x in 行們 if x and x not in ("無", "无", "沒有", "無。")]
+    return 行們[:15]
+
+
+def _影片id們(網址文字):
+    return re.findall(r"(?:v=|youtu\.be/|shorts/)([\w-]{11})", str(網址文字 or ""))
+
+
+def 掃描重複(影片們):
+    """回傳 (清理後清單, 說明)：同一支影片（同 YouTube id）出現在不同筆、或同頻道同日同標題重複的，保留較完整的那筆。
+    influencer_notes 以「頻道＋日期」為一筆，但 22:00 Claude 排程／Drive 補收／自動收件若各寫一份，可能混進同一支。"""
+    說明, 留 = [], []
+    見id, 見標題 = {}, {}
+    for x in sorted(影片們, key=lambda r: -len(r.get("股票") or [])):   # 股票多的先佔位
+        ids = set(_影片id們(x.get("影片")))
+        標 = (x.get("頻道"), x.get("日期"), (x.get("標題") or "")[:30])
+        撞 = bool(ids) and all(i in 見id for i in ids)   # 全部影片都已出現在別筆才算重複（合併筆有新影片就保留）
+        if not ids and x.get("標題") and 標 in 見標題:
+            撞 = True
+        if 撞:
+            說明.append(f"{x.get('頻道')} {x.get('日期')} {(x.get('標題') or '')[:20]} 重複")
+            continue
+        for i in ids:
+            見id[i] = True
+        if x.get("標題"):
+            見標題[標] = True
+        留.append(x)
+    return 留, 說明
+
+
+def 每日狀態(設, 影片們=None, 今=None):
+    """寫 influencer_daily.json（近 30 個日期：筆數、來源、有沒有缺）並回傳今天的筆數。
+    開盤日（資料庫最新日期＝今天）卻沒有任何一筆當天的網紅摘要 → LINE 提醒。"""
+    影片們 = 影片們 if 影片們 is not None else engine.讀取網紅說法(設)
+    今 = 今 or dt.datetime.now(台北).date().isoformat()
+    表 = {}
+    for x in 影片們:
+        d = x.get("日期")
+        if not d:
+            continue
+        e = 表.setdefault(d, {"筆數": 0, "來源": {}})
+        e["筆數"] += 1
+        來 = x.get("來源") or "手動"
+        e["來源"][來] = e["來源"].get(來, 0) + 1
+    近 = {k: 表[k] for k in sorted(表)[-30:]}
+    try:
+        開盤 = str(engine.讀取資料庫(最近天數=7)["date"].max())[:10] == 今
+    except Exception as e:
+        print("讀不到資料庫日期：", repr(e))
+        開盤 = False
+    近["_檢查"] = {"日期": 今, "開盤日": 開盤, "今天筆數": 近.get(今, {}).get("筆數", 0)}
+    engine.儲存設定檔(設, "influencer_daily.json", 近, f"網紅每日狀態 {今}")
+    if 開盤 and not 近["_檢查"]["今天筆數"]:
+        _通知(f"⚠️ {今} 是開盤日，但網紅摘要還沒有任何一支當天的影片。\n"
+            "自動收件已再補跑一次；若 22:00 後仍沒有，可到 04 網紅收件匣手動貼 Gemini 整理。", "網紅每日檢查")
+    return 近["_檢查"]["今天筆數"]
+
+
+def 每日整理(設):
+    """22:40 收尾：補跑一次影片收件 → 去重掃描 → 寫每日狀態（沒更新就 LINE 提醒）。"""
+    try:
+        收影片(設)
+    except Exception:
+        traceback.print_exc()
+    影片們 = engine.讀取網紅說法(設)
+    清, 說明 = 掃描重複(影片們)
+    if 說明:
+        print("清掉重複：", "；".join(說明))
+        engine.儲存網紅說法(設, 清)
+        影片們 = 清
+    n = 每日狀態(設, 影片們)
+    print(f"今天網紅摘要 {n} 筆；重複清掉 {len(說明)} 筆")
 
 
 def 同集只留一版(待):
@@ -457,6 +545,7 @@ def 收影片(設):
         v["標題"] = 標題 or v.get("標題")
         v["影片"] = 網址
         v["來源"] = "自動收件"
+        v["字彙檢核"] = 抓字彙檢核(文字)
         v["查核"] = engine.初步查核網紅(v, 名表)
         新.append(v)
         已看影片.add(vid)
@@ -574,6 +663,9 @@ if __name__ == "__main__":
     設 = _設定()
     if 模式 == "remind":
         新片提醒(設)
+        sys.exit(0)
+    if 模式 == "daily":
+        每日整理(設)
         sys.exit(0)
     if 模式 == "usage":
         _通知(engine.AI用量小卡(設), "Gemini用量")
