@@ -2112,7 +2112,7 @@ def 前後期表(歷史, 欄位, 比較們, 期名, 反向=(), 即時=None):
             值 = 即時[1].get(欄)
             差 = None if 值 is None or pd.isna(本[欄]) else 值 - 本[欄]
             列[即時[0]] = "—" if 值 is None else 式.format(值)
-            列["較本期"] = "—" if 差 is None else f"{'🔴' if 差 > 0 else ('🟢' if 差 < 0 else '⚪')} {('+' if 差 > 0 else '')}{式.format(差)}"
+            列["較本期"] = "—" if 差 is None else f"{'🔴' if 差 > 0 else ('🟢' if 差 < 0 else '⚪')} {('+' if 差 > 0 and not 式.format(差).startswith('+') else '')}{式.format(差)}"
         if pd.isna(本[欄]):  # 這一項今天還沒公布（例如融資在晚上 9 點後才有），先不比較
             列[f"本期 {期名(歷史.index[-1])}"] = "尚未公布"
             列們.append(列)
@@ -2127,7 +2127,7 @@ def 前後期表(歷史, 欄位, 比較們, 期名, 反向=(), 即時=None):
                 差 = 本[欄] - 舊[欄]
                 色 = "🔴" if (差 > 0) != (欄 in 反向) and 差 != 0 else ("🟢" if 差 != 0 else "⚪")
                 列[f"{比名} {期名(歷史.index[-1 - n])}"] = 式.format(舊[欄])
-                列[f"較{比名}"] = f"{色} {('+' if 差 > 0 else '')}{式.format(差)}"
+                列[f"較{比名}"] = f"{色} {('+' if 差 > 0 and not 式.format(差).startswith('+') else '')}{式.format(差)}"
         列們.append(列)
     表格(pd.DataFrame(列們), hide_index=True, width="stretch")
 

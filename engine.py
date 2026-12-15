@@ -10455,7 +10455,7 @@ def 報紙點名股(標題, 名稱對照):
         名 = str(名)
         if len(代) != 4 or not 代.isdigit():
             continue
-        有代號 = re.search(rf"(?<!\d){代}(?!\d)", 標題) is not None
+        有代號 = re.search(rf"(?<!西元)(?<!民國)(?<!\d){代}(?!\d)(?!\s*年)", 標題) is not None
         有名稱 = len(名) >= 2 and 名 not in 報紙不當股名 and 名 in 標題 and not any(名 in x for x in 已用)
         if 有代號 or 有名稱:
             找到.append(代)
