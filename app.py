@@ -1091,24 +1091,14 @@ def _切換手機():
 
 手機說明 = "字體放大、卡片改兩欄；首頁先給「今天必須知道」重點摘要，個股頁直接攤開白話結論。關掉就回到完整版面。"
 _手 = bool(st.session_state.get("手機模式"))
-with st.container(key="toolbar"):
-    if _手:  # 手機模式：日期一行，按鈕一排，較少用的開關收進「⚙️ 設定」
-        m, s, d, b = st.columns([1.8, 1, 1, 1], vertical_alignment="center")
-        m.toggle(":material/smartphone: 手機", key="手機模式", on_change=_切換手機)
-        with s.popover(":material/tune: 設定"):
-            n, c, e = st, st, st
-            n.toggle(":material/school: 新手模式", key="新手模式", help="打開後：首頁顯示三步驟看盤教學、個股頁先給白話一句話結論並收起進階指標；專有名詞旁的 ❓ 可看白話說明")
-            c.toggle(":material/view_agenda: 精簡表格", key="精簡表格", help="表格只留名稱、股價、漲跌等重點欄位，手機不用左右滑")
-            e.toggle(":material/download: 下載表格", key="顯示下載", help="打開後，每個表格下面會多一個「下載 Excel」按鈕")
-    else:
-        st.caption(資料列文字() + '<span class="hide-m">（每個交易日約 18:00 自動更新）</span>', unsafe_allow_html=True)
-        m, n, c, e, d, b = st.columns([1.15, 1.15, 1.15, 1.15, .7, .7], vertical_alignment="center")
-        m.toggle(":material/smartphone: 手機模式", key="手機模式", on_change=_切換手機, help=手機說明)
-        n.toggle(":material/school: 新手模式", key="新手模式", help="打開後：首頁顯示三步驟看盤教學、個股頁先給白話一句話結論並收起進階指標；專有名詞旁的 ❓ 可看白話說明")
-        c.toggle(":material/view_agenda: 精簡表格", key="精簡表格", help="表格只留名稱、股價、漲跌等重點欄位，手機不用左右滑")
-        e.toggle(":material/download: 下載表格", key="顯示下載", help="打開後，每個表格下面會多一個「下載 Excel」按鈕")
-if _手:  # 手機：資料列常駐在工具列下面，不藏進設定
-    st.caption(資料列文字())
+st.caption(資料列文字() + ('' if _手 else '<span class="hide-m">（每個交易日約 18:00 自動更新）</span>'), unsafe_allow_html=True)   # 資料日期列：標題下第一行
+with st.container(key="toolbar"):  # 設定、名詞、更新全部收進這一顆按鈕
+    _設定框 = st.popover(":material/tune: 設定・名詞・更新")
+    with _設定框:
+        st.toggle(":material/smartphone: 手機模式", key="手機模式", on_change=_切換手機, help=手機說明)
+        st.toggle(":material/school: 新手模式", key="新手模式", help="打開後：首頁顯示三步驟看盤教學、個股頁先給白話一句話結論並收起進階指標；專有名詞旁的 ❓ 可看白話說明")
+        st.toggle(":material/view_agenda: 精簡表格", key="精簡表格", help="表格只留名稱、股價、漲跌等重點欄位，手機不用左右滑")
+        st.toggle(":material/download: 下載表格", key="顯示下載", help="打開後，每個表格下面會多一個「下載 Excel」按鈕")
 新手 = bool(st.session_state.get("新手模式"))
 if (st.query_params.get("n") == "1") != 新手:
     if 新手:
@@ -1123,7 +1113,7 @@ else:
     st.query_params["m"] = "1" if 手機 else "0"
 if 手機:
     st.markdown(手機CSS, unsafe_allow_html=True)
-with d.popover(":material/menu_book: 名詞"):
+with _設定框.expander(":material/menu_book: 名詞"):
     找 = st.text_input("查名詞", placeholder="例如：共振區、Beta、融資維持率", key="查名詞", label_visibility="collapsed")
     全部 = st.checkbox(f"列出全部 {len(beginner.名詞卡) + len(engine.名詞表)} 個名詞", key="名詞全列")
     if not 找 and not 全部:
@@ -1141,7 +1131,7 @@ try:
 except Exception:
     _設了密碼 = False
 if (not _設了密碼) or st.session_state.get("已解鎖"):   # 更新／重新載入是寫入動作：沒登入看不到按鈕
-    with b.popover(":material/sync: 更新"):
+    with _設定框.expander(":material/sync: 更新"):
         st.markdown("**重新載入**：資料庫已經更新、但網站顯示的還是舊資料時按。")
         if st.button("🔄 重新載入網站資料", key="重新載入"):
             try:
@@ -1752,7 +1742,7 @@ if 手機 and 頁面 == 頁面們[0]:   # 其他頁面用底部選單換頁，�
 
 def 底部選單():
     """手機模式：畫面最下面固定一排（大盤、我的股票、個股、選股、評分），滑到哪裡都能直接換頁。"""
-    名 = {"01": "大盤", "02": "我的", "03": "個股", "04": "選股"}
+    名 = {"01": "大盤", "02": "我的追蹤", "03": "個股", "04": "研究"}
 
     def 格子(碼, 字):
         return (f'<a href="?p={碼}" target="_self" class="{"on" if 頁面.startswith(碼) else ""}">'
@@ -1764,7 +1754,7 @@ def 底部選單():
     # 「更多」：點一下往上展開其他頁面（月營收、主動 ETF、評分、回測、統計），不用 JavaScript
     更多 = (f'<details class="more{更多亮}"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" '
            f'stroke-linecap="round"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>'
-           f'<span>更多</span></summary><div class="sheet">{"".join(格子(碼, _圖示名[碼]) for 碼 in 其他)}</div></details>')
+           f'<span>工具</span></summary><div class="sheet">{"".join(格子(碼, _圖示名[碼]) for 碼 in 其他)}</div></details>')
     st.markdown(f'<nav class="bnav">{格}{更多}</nav>', unsafe_allow_html=True)
 
 
