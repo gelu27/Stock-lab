@@ -195,8 +195,8 @@ def 規則解讀(最新變化, 產業, 名稱, 資訊=None, 最新日期=None, E
 
     # 5. 申購買回
     if 資訊 is not None and 最新日期:
-        申 = 申贖金額(資訊, 最新日期)
-        申 = {e: v for e, v in 申.items() if pd.notna(v) and abs(v) >= 5e7}
+        全申 = {e: v for e, v in 申贖金額(資訊, 最新日期).items() if pd.notna(v)}
+        申 = {e: v for e, v in 全申.items() if abs(v) >= 5e7}   # 只列金額較大的幾檔；合計用全部，和總覽卡片同一份
         if 申:
             多 = sorted(申.items(), key=lambda x: -x[1])
             進 = [f"**{e}**（{_億(v)}）" for e, v in 多 if v > 0][:3]
@@ -207,7 +207,7 @@ def 規則解讀(最新變化, 產業, 名稱, 資訊=None, 最新日期=None, E
             if 出:
                 段.append(f"買回淨流出：{'、'.join(出)}，經理人須依比例賣出持股。")
             段.append("這部分是被動的等比例買賣，上面的分析都已扣除，不算經理人看好或看壞。")
-            段們.append({"標題": f"申購買回：合計 {_億(sum(申.values()))}", "段落": 段, "色": "青"})
+            段們.append({"標題": f"申購買回：全部 ETF 合計 {_億(sum(全申.values()))}", "段落": 段, "色": "青"})
     return 段們
 
 

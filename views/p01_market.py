@@ -655,7 +655,7 @@ def 市場每日(版本鍵):
     """最近 70 個交易日每天的大盤數字，給前後期比較用。"""
     近 = 指標[指標["date"] >= 指標["date"].max() - pd.Timedelta(days=110)]
     群 = 近.groupby("date")
-    普 = 近[近["代號"].astype(str).str.fullmatch(r"[1-9]\d{3}")].groupby("date")  # 家數與全站同口徑：普通股、不含 ETF
+    普 = 近[近["代號"].astype(str).str.fullmatch(r"[1-9]\d{3}") & (近["收盤"] > 0)].groupby("date")  # 家數與全站同口徑：普通股、不含 ETF
     表 = pd.DataFrame({"成交金額": 群["成交值億"].sum(), "上漲": 普["漲跌"].apply(lambda s: (s > 0).sum()),
                        "下跌": 普["漲跌"].apply(lambda s: (s < 0).sum())})
     if 有籌碼:
@@ -3987,7 +3987,7 @@ def 必知項目():
                + (f"，建議持股約 <b>{水位:.0f}%</b>" if 水位 is not None else ""), "空" in 判["狀態"]))
     if "外資" in 每日 and 每日["外資"].notna().any():
         今外, 五外 = float(每日["外資"].iloc[-1]), float(每日["外資"].tail(5).sum())
-        項.append(("🏦", f'外資今天{"買" if 今外 >= 0 else "賣"}超約 <b>{abs(今外):,.0f} 億</b>，近 5 日{"買" if 五外 >= 0 else "賣"}超 {abs(五外):,.0f} 億', 五外 < -500,
+        項.append(("🏦", f'外資今天{"買" if 今外 >= 0 else "賣"}超約 <b>{abs(今外):,.0f} 億</b>（含 ETF），近 5 日{"買" if 五外 >= 0 else "賣"}超 {abs(五外):,.0f} 億', 五外 < -500,
                   迷你柱(每日["外資"].tail(10))))
     if "維持率" in 每日 and 每日["維持率"].notna().any():
         維 = float(每日["維持率"].dropna().iloc[-1])
@@ -4086,6 +4086,17 @@ def 漲跌月曆區():
                f"一格一天，格子裡是日期；顏色越深漲跌越大（±{界:.1f}% 以上最深）。上方是每週一的日期。")
 
 
+def 外資官方買賣超(天數=1):
+    """外資買賣超（億，含 ETF）：首頁「今天必須知道」與「法人資金流向」共用這一份（市場每日）。"""
+    try:
+        每日 = 市場每日(_版本)
+        if "外資" not in 每日 or not 每日["外資"].notna().any():
+            return None
+        return float(每日["外資"].tail(天數).sum())
+    except Exception:
+        return None
+
+
 @st.cache_data(ttl=3600, show_spinner=False, max_entries=4)
 def 流向資料(版本鍵, 天數=1):
     """三大法人 × 產業的淨買賣超金額（億）。回傳 DataFrame：產業 × [外資, 投信, 自營]。"""
@@ -4139,7 +4150,10 @@ def 資金流向區():
                     font=dict(family="Noto Sans TC, sans-serif"))
     st.plotly_chart(圖, width="stretch", config={"displayModeBar": False})
     總 = d.sum()
-    st.caption(f"{期}：外資 {總['外資']:+,.0f} 億、投信 {總['投信']:+,.0f} 億、自營 {總['自營']:+,.0f} 億。"
+    官 = 外資官方買賣超(1 if 期 == "今日" else 5)
+    官字 = (f"全市場外資（含 ETF，和首頁「今天必須知道」同一口徑）{官:+,.0f} 億；兩個數字可能正負相反，差在 ETF 單日申贖進出。"
+            if 官 is not None else "")
+    st.caption(f"{期}個股合計（不含 ETF，依收盤價估算）：外資 {總['外資']:+,.0f} 億、投信 {總['投信']:+,.0f} 億、自營 {總['自營']:+,.0f} 億。{官字}"
                "左邊綠色是法人賣出最多的產業（錢流出），右邊紅色是買進最多的產業（錢流入），帶子越粗金額越大。"
                "金額用買賣超張數 × 收盤價估算。")
 
@@ -4227,7 +4241,7 @@ def 晨報區():
     if 加權 is not None and len(加權):
         r = 加權.iloc[-1]
         幅 = r["change"] / (r["close"] - r["change"]) * 100
-        列.append(("🇹🇼", f'台股上一個交易日 {r["date"]:%m/%d}：加權 {r["close"]:,.0f}（<span style="color:{漲跌色(幅)}">{幅:+.2f}%</span>）'))
+        列.append(("🇹🇼", f'台股{"今天收盤" if r["date"].date() == 現在.date() else "上一個交易日"} {r["date"]:%m/%d}：加權 {r["close"]:,.0f}（<span style="color:{漲跌色(幅)}">{幅:+.2f}%</span>）'))
     if not 列:
         st.caption("晨報資料還沒準備好。")
         return
