@@ -1679,8 +1679,37 @@ def _顯示統計頁():
     return (not _密碼()) or bool(st.session_state.get("已解鎖")) or str(st.session_state.get("頁面", "")).startswith("09")
 
 
+# 導覽兩層：上排五個大項（大盤／我的追蹤／個股／研究／工具），工具底下再選頁。9 頁、?p=01～09 路由與 session「頁面」都不變，只是換了選法。
+_導覽群 = {"大盤": [0], "我的追蹤": [1], "個股": [2], "研究": [3], "工具": [4, 5, 6, 7, 8]}
+
+
+def _目前群(頁):
+    索引 = 頁面們.index(頁) if 頁 in 頁面們 else 0
+    return next(g for g, 們 in _導覽群.items() if 索引 in 們)
+
+
+def _選群():
+    g = st.session_state.get("導覽群組")
+    if g and _目前群(st.session_state.get("頁面")) != g:
+        st.session_state["頁面"] = 頁面們[_導覽群[g][0]]
+
+
+def _選頁():
+    v = st.session_state.get("頁面子選")
+    if v in 頁面們:
+        st.session_state["頁面"] = v
+
+
+if st.session_state.get("頁面") not in 頁面們:
+    st.session_state["頁面"] = 頁面們[0]
+st.session_state["導覽群組"] = _目前群(st.session_state["頁面"])
+st.session_state["頁面子選"] = st.session_state["頁面"]
 with st.container(key="nav"):
-    頁面 = st.segmented_control("頁面", 頁面們 if _顯示統計頁() else 頁面們[:8], key="頁面", label_visibility="collapsed") or 頁面們[0]
+    st.segmented_control("大項", list(_導覽群), key="導覽群組", on_change=_選群, label_visibility="collapsed")
+    _群頁 = [頁面們[i] for i in _導覽群[st.session_state["導覽群組"]] if i != 8 or _顯示統計頁()]
+    if len(_群頁) > 1:
+        st.segmented_control("頁面", _群頁, key="頁面子選", on_change=_選頁, label_visibility="collapsed")
+頁面 = st.session_state["頁面"]
 if st.query_params.get("p") != 頁面[:2]:
     st.query_params["p"] = 頁面[:2]
 

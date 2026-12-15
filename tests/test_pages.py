@@ -8,8 +8,13 @@ from streamlit.testing.v1 import AppTest
 程式 = Path(__file__).resolve().parent.parent / "app.py"
 
 
-def 頁面切換器(at):
-    return next(w for w in at.get("segmented_control") if "03 / 個股查詢" in (w.options or []))
+頁面清單 = ["01 / 市場總覽", "02 / 我的股票", "03 / 個股查詢", "04 / 選股", "05 / 月營收", "06 / 主動式 ETF", "07 / 每日評分", "08 / 回測", "09 / 使用統計"]
+
+
+def 切頁(at, 頁):
+    """導覽改成兩層（大項＋頁面）後，直接設定 session 的「頁面」再重跑，等同點選。"""
+    at.session_state["頁面"] = 頁
+    return at.run()
 
 
 def main():
@@ -18,21 +23,21 @@ def main():
     錯誤 = []
     if at.exception:
         錯誤.append(("開啟網站", [e.value for e in at.exception]))
-    for 頁 in 頁面切換器(at).options:
-        頁面切換器(at).set_value(頁).run()
+    for 頁 in 頁面清單:
+        切頁(at, 頁)
         訊息 = [e.value for e in at.exception]
         print(f"{頁}：{'❌ ' + 訊息[0][:200] if 訊息 else '✅ 正常'}")
         if 訊息:
             錯誤.append((頁, 訊息))
     # 首頁完整版面（22 個區塊）：區塊出錯不會丟例外，只會顯示「暫時無法顯示」，所以也要看說明文字
     at.query_params["layout"] = "完整"
-    頁面切換器(at).set_value("01 / 市場總覽").run()
+    切頁(at, "01 / 市場總覽")
     訊息 = [e.value for e in at.exception] + [c.value for c in at.caption if "暫時無法顯示" in c.value]
     print(f"首頁完整版面：{'❌ ' + 訊息[0][:200] if 訊息 else '✅ 正常'}")
     if 訊息:
         錯誤.append(("首頁完整版面", 訊息))
     # 個股頁：上市、上櫃、ETF 各一檔，6 個分頁都打開檢查（分頁只計算打開的那一個，所以要逐一切換）
-    頁面切換器(at).set_value("03 / 個股查詢").run()
+    切頁(at, "03 / 個股查詢")
     for 代號 in ("2330", "8069", "0050"):
         選 = at.selectbox(key="個股查詢")
         項 = next((v for v in 選.options if v.startswith(代號 + " ")), None)
@@ -60,14 +65,14 @@ def main():
     at.session_state["手機模式"] = True
     at.query_params.pop("layout", None)
     at.session_state["首頁版面"] = "手機"
-    頁面切換器(at).set_value("01 / 市場總覽").run()
+    切頁(at, "01 / 市場總覽")
     訊息 = [e.value for e in at.exception] + [c.value for c in at.caption if "暫時無法顯示" in c.value]
     有必知 = any("今天必須知道" in m.value for m in at.markdown)
     print(f"手機模式首頁：{'❌ ' + 訊息[0][:200] if 訊息 else ('✅ 正常' if 有必知 else '❌ 沒看到今天必須知道')}")
     if 訊息 or not 有必知:
         錯誤.append(("手機模式首頁", 訊息 or ["沒看到今天必須知道"]))
     for 頁 in ("02 / 我的股票", "03 / 個股查詢"):
-        頁面切換器(at).set_value(頁).run()
+        切頁(at, 頁)
         訊息 = [e.value for e in at.exception]
         print(f"手機模式 {頁}：{'❌ ' + 訊息[0][:200] if 訊息 else '✅ 正常'}")
         if 訊息:
