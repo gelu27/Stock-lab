@@ -1041,12 +1041,20 @@ if _骨架 is not None:
 
 st.markdown("""<div id="top"></div><div class="fab"><a class="fab-home" href="?p=01" target="_self" title="回首頁"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg></a><a class="totop" href="#top" target="_self" title="回到頂端"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></a></div><div class="hero">
 <div class="title">台股觀測實驗室</div>
-<div class="sub">選股、回測、每日觀察　資料來源：臺灣證券交易所、證券櫃檯買賣中心</div></div>""",
+<div class="sub">盤後整理大盤、籌碼、券商與網紅說法，附查核　·　非即時行情</div></div>""",
             unsafe_allow_html=True)
 
 def 最後更新():
     f = engine.資料夾 / "updated.txt"
     return f.read_text().strip() if f.exists() else "（下次自動更新後顯示）"
+
+
+def 資料列文字():
+    """常駐的資料列：資料日期（週幾）盤後、更新時間、來源。"""
+    更 = 最後更新()
+    時 = 更[11:16] if len(更) >= 16 and 更[10] == " " else 更
+    週 = "一二三四五六日"[最新日.weekday()]
+    return f":material/calendar_today: 資料日期 {最新日:%Y/%m/%d}（週{週}）盤後　·　更新 {時}　·　來源 TWSE / TPEx"
 
 
 if 指標 is None:
@@ -1092,15 +1100,15 @@ with st.container(key="toolbar"):
             n.toggle(":material/school: 新手模式", key="新手模式", help="打開後：首頁顯示三步驟看盤教學、個股頁先給白話一句話結論並收起進階指標；專有名詞旁的 ❓ 可看白話說明")
             c.toggle(":material/view_agenda: 精簡表格", key="精簡表格", help="表格只留名稱、股價、漲跌等重點欄位，手機不用左右滑")
             e.toggle(":material/download: 下載表格", key="顯示下載", help="打開後，每個表格下面會多一個「下載 Excel」按鈕")
-            st.caption(f":material/calendar_today: 資料日期 {最新日:%Y/%m/%d}　·　資料庫最後更新 {最後更新()}")
     else:
-        st.caption(f":material/calendar_today: 資料日期 {最新日:%Y/%m/%d}　·　資料庫最後更新 {最後更新()}"
-                  '<span class="hide-m">（每個交易日約 18:00 自動更新）</span>', unsafe_allow_html=True)
+        st.caption(資料列文字() + '<span class="hide-m">（每個交易日約 18:00 自動更新）</span>', unsafe_allow_html=True)
         m, n, c, e, d, b = st.columns([1.15, 1.15, 1.15, 1.15, .7, .7], vertical_alignment="center")
         m.toggle(":material/smartphone: 手機模式", key="手機模式", on_change=_切換手機, help=手機說明)
         n.toggle(":material/school: 新手模式", key="新手模式", help="打開後：首頁顯示三步驟看盤教學、個股頁先給白話一句話結論並收起進階指標；專有名詞旁的 ❓ 可看白話說明")
         c.toggle(":material/view_agenda: 精簡表格", key="精簡表格", help="表格只留名稱、股價、漲跌等重點欄位，手機不用左右滑")
         e.toggle(":material/download: 下載表格", key="顯示下載", help="打開後，每個表格下面會多一個「下載 Excel」按鈕")
+if _手:  # 手機：資料列常駐在工具列下面，不藏進設定
+    st.caption(資料列文字())
 新手 = bool(st.session_state.get("新手模式"))
 if (st.query_params.get("n") == "1") != 新手:
     if 新手:
@@ -1260,7 +1268,7 @@ def 跑馬燈():
         st.markdown(f'<div class="ticker"><div class="tr">{內容}{內容}</div></div>', unsafe_allow_html=True)
 
 
-跑馬燈()
+# 跑馬燈已移除（2026-12-15 改版）：指數、漲跌家數、成交金額併入首頁指數卡；函式保留備用
 
 # ---------- 選股條件（04 選股與 08 組合回測共用，原本在左側欄） ----------
 def 選股條件區():
@@ -1666,8 +1674,13 @@ with st.container(key="navjs"):
 if st.session_state.get("頁面") != 頁面們[2]:  # 個股查詢頁本身就有搜尋框
     st.selectbox("搜尋股票", 股票選項, index=None, key="全站搜尋", on_change=_搜尋跳轉, label_visibility="collapsed",
                  placeholder="🔍 輸入代號或名稱，直接跳到個股查詢（例如 2330、台積電；電腦可按 / 快速搜尋）")
+def _顯示統計頁():
+    """使用統計只有站長用：沒設密碼或已解鎖才列在導覽；網址直接 ?p=09 進來時仍保留（頁內會要密碼）。"""
+    return (not _密碼()) or bool(st.session_state.get("已解鎖")) or str(st.session_state.get("頁面", "")).startswith("09")
+
+
 with st.container(key="nav"):
-    頁面 = st.segmented_control("頁面", 頁面們, key="頁面", label_visibility="collapsed") or 頁面們[0]
+    頁面 = st.segmented_control("頁面", 頁面們 if _顯示統計頁() else 頁面們[:8], key="頁面", label_visibility="collapsed") or 頁面們[0]
 if st.query_params.get("p") != 頁面[:2]:
     st.query_params["p"] = 頁面[:2]
 
@@ -1691,11 +1704,11 @@ def 圖示選單(小=False):
     格 = "".join(
         f'<a href="?p={碼}" target="_self" class="{"on" if 頁面.startswith(碼) else ""}">'
         f'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">{路}</svg>'
-        f'<span>{_圖示名[碼]}</span></a>' for 碼, 路 in _圖示路徑.items())
+        f'<span>{_圖示名[碼]}</span></a>' for 碼, 路 in _圖示路徑.items() if 碼 != "09" or _顯示統計頁())
     if 小:
         st.markdown(f'<div class="menu-s">{格}</div>', unsafe_allow_html=True)
     else:  # 手機首頁：預設收起成一列，點開才看 3×3 大圖示（底部選單已經能換頁，第一屏留給重點）
-        st.markdown(f'<details class="menuwrap"><summary>▦ 全部功能（9 頁）</summary><div class="menu">{格}</div></details>',
+        st.markdown(f'<details class="menuwrap"><summary>▦ 全部功能（{9 if _顯示統計頁() else 8} 頁）</summary><div class="menu">{格}</div></details>',
                     unsafe_allow_html=True)
 
 
@@ -1780,12 +1793,30 @@ def 加代號(資料, 參數):
     return 表
 
 
+def 整理表格數字(資料):
+    """沒套格式的表格：浮點數四捨五入（避免 57.400001525878906）、字串 nan 換成「—」。Styler 已自己設格式，原樣放行。"""
+    if not isinstance(資料, pd.DataFrame) or not len(資料.columns):
+        return 資料
+    try:
+        表 = 資料.copy()
+        for 欄 in 表.columns:
+            s = 表[欄]
+            if pd.api.types.is_float_dtype(s):
+                大 = s.abs().max()
+                表[欄] = s.astype("float64").round(2 if pd.isna(大) or 大 >= 0.1 else 4)
+            elif s.dtype == object:
+                表[欄] = s.where(~s.astype(str).str.strip().str.lower().isin(["nan", "none", "<na>", "nat"]), "—")
+        return 表
+    except Exception:
+        return 資料
+
+
 _表格序 = [0]  # 每次重跑從 0 數，給下載按鈕不重複的 key
 
 
 def 表格(資料, **參數):
     """st.dataframe，名稱前面自動加代號；上方開了「⬇️ 下載表格」時，下面多一個下載 Excel 按鈕。"""
-    資料 = 加代號(資料, 參數)
+    資料 = 整理表格數字(加代號(資料, 參數))
     結果 = st.dataframe(資料, **參數)
     if st.session_state.get("顯示下載"):
         表 = 資料.data if isinstance(資料, Styler) else 資料
@@ -2718,8 +2749,10 @@ def 新鮮度表(版本鍵):
 
 
 _鮮 = 新鮮度表(_版本)
-_落後 = (~_鮮["狀態"].str.startswith("✅")).sum()
-with st.expander(f"🩺 資料新鮮度：{'全部正常' if not _落後 else f'{_落後} 項落後'}", expanded=bool(_落後)):
+_落後表 = _鮮[~_鮮["狀態"].str.startswith("✅")]
+_落後 = len(_落後表)
+_落後名 = "、".join(_落後表["資料"].astype(str).tolist()[:4]) + ("…" if _落後 > 4 else "")
+with st.expander(f"🩺 資料新鮮度：{'全部正常' if not _落後 else f'{_落後} 項落後（{_落後名}）'}", expanded=bool(_落後)):
     表格(_鮮, hide_index=True, width="stretch")
     st.caption("每日資料跟最新交易日比；月營收、內部人、季報看距離該期結束多久。休市日不算落後。")
 

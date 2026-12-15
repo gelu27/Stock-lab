@@ -2282,7 +2282,7 @@ def 焦點區():
                 點選表(表, 上色(表).format({"收盤": "{:,.2f}", "漲跌幅": "{:+.2f}", "總分": "{:.1f}"}, na_rep="—"), 鍵,
                        height=min(35 * (len(表) + 1) + 3, 460), column_config={"代號": None,
                                                                         "理由": st.column_config.TextColumn(width="large")})
-    st.caption("RESEARCH ONLY 僅供研究：依規則挑出來的名單，不是買賣建議。"
+    st.caption(f"RESEARCH ONLY 僅供研究：依規則挑出來的名單，不是買賣建議。資料日期 {最新日:%m/%d}｜來源：TWSE／TPEx 盤後資料、站內評分、券商報告｜方法見 [07 每日評分](?p=07)。"
                "值得研究＝評分大升、營收創新高、帶量突破盤整、外資投信連買、3 檔以上主動式 ETF 同時加碼；"
                "需要防守＝注意／處置股、評分大跌、跌破十日線且法人賣、融資暴增但股價跌、法人 5 日大賣。"
                + ("⭐＝你的庫存或自選股，會排在最前面。" if 我的 else "解鎖後你的庫存、自選股會用 ⭐ 標示並排在最前面。")
@@ -2626,7 +2626,7 @@ def 三十秒卡():
         if 句:
             st.markdown(f'<div class="verdict"><b>AI {最新.get("模式", "")}解讀 {str(最新.get("時間", ""))[5:]}</b>　{句}</div>',
                         unsafe_allow_html=True)
-    st.caption("燈號＝費半、加權、櫃買三個觀察條件；跌破支撐或站上壓力時，到下方「價位」區看下一個價位。僅供研究參考。")
+    st.caption(f"資料日期 {最新日:%m/%d}｜來源：TWSE／TPEx 盤後收盤、Yahoo 美股；AI 解讀有自己的生成時間。燈號＝費半、加權、櫃買三個觀察條件；跌破支撐或站上壓力時，到下方「價位」區看下一個價位。僅供研究參考。")
 
 
 @st.cache_data(ttl=3600, show_spinner=False, max_entries=1)
@@ -3061,8 +3061,8 @@ def 夜盤法人資料(版本鍵):
     return macro.讀取夜盤法人()
 
 
-def 大事倒數條():
-    """首頁最上面：未來 7 天最近的高影響國際事件倒數。"""
+def 大事倒數條(當天=None):
+    """未來 7 天最近的高影響國際事件倒數。當天=True 只在 24 小時內才顯示（放最上面）；False 只在更久以後才顯示（放指數卡之後）；None 一律顯示。"""
     try:
         _, 行, _, _ = 總經資料(_版本)
         事 = macro.下一個大事(行)
@@ -3071,6 +3071,8 @@ def 大事倒數條():
     if not 事:
         return
     剩 = 事["剩"]
+    if 當天 is not None and 當天 != (剩.days < 1):
+        return
     時 = f"{剩.days} 天 {剩.seconds // 3600} 小時" if 剩.days else f"{剩.seconds // 3600} 小時 {剩.seconds % 3600 // 60} 分"
     名們 = "、".join(f"{engine.國別.get(e['country'], e['country'])} {engine.經濟中文.get(e['title'], e['title'])}"
                     + (f"（預期 {e['forecast']}）" if isinstance(e.get("forecast"), str) and e["forecast"] else "") for e in 事["事件們"][:3])
@@ -4327,6 +4329,7 @@ def 漲跌分布表(表):
 def 漲跌分布區():
     """市場溫度帶：全部股票今天的漲跌幅分布。一眼看出是「普漲」「普跌」還是「少數權值股撐盤」。"""
     段落("SPREAD // 漲跌溫度帶")
+    st.caption("白話：把今天所有上市櫃普通股依漲跌幅分組，看是普漲、普跌，還是只有少數股票撐盤。")
     列, 幅 = 漲跌分布表(今日)
     if not len(幅):
         st.caption("資料不足。")
@@ -4376,7 +4379,8 @@ def 指數卡區():
     條 = (f'<div class="card idx"><div class="k">漲跌家數 · 上市櫃</div><div class="adv"><b style="color:{紅}">{漲:,}</b>'
          f'<b style="color:#9A9A9A">{平:,}</b><b style="color:{綠}">{跌:,}</b></div>'
          f'<div class="advbar"><i style="width:{漲 / 總 * 100:.1f}%;background:{紅}"></i><i style="width:{平 / 總 * 100:.1f}%;background:#555"></i>'
-         f'<i style="width:{跌 / 總 * 100:.1f}%;background:{綠}"></i></div></div>')
+         f'<i style="width:{跌 / 總 * 100:.1f}%;background:{綠}"></i></div>'
+         f'<div class="d" style="color:#9A9A9A">成交金額 {今日["成交值億"].sum():,.0f} 億</div></div>')
     情 = None
     try:
         情表 = 情緒資料(_版本)
@@ -4496,11 +4500,13 @@ def 區塊片段(名):
         st.rerun(scope="app")
 
 
-大事倒數條()
+大事倒數條(當天=True)  # 事件在 24 小時內才擋在最上面；更久以後的放到指數卡之後
 盤中即時條()
 for x in 要畫:
     st.markdown(f'<div class="anchor" id="h-{x}"></div>', unsafe_allow_html=True)
     區塊片段(x)
+    if x == "指數" or (x == 要畫[0] and "指數" not in 要畫):
+        大事倒數條(當天=False)
 
 
 if 模式 == "手機":
