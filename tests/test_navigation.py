@@ -32,7 +32,8 @@ def main():
     檢查(at.query_params.get("p") == ["03"] or at.query_params.get("p") == "03", "網址會補上 p=03")
 
     # 2. 換到 04 選股：網址 p 跟著變，股票不會被重設
-    next(w for w in at.get("segmented_control") if "04 / 選股" in (w.options or [])).set_value("04 / 選股").run()
+    at.session_state["頁面"] = "04 / 選股"
+    at.run()
     p = at.query_params.get("p")
     檢查((p[0] if isinstance(p, list) else p) == "04", "換頁後網址 p=04（重新整理會留在 04）")
 
