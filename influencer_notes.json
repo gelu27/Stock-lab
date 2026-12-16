@@ -768,13 +768,23 @@
   {
    "頻道": "緯來財經",
    "日期": "2026-12-16",
-   "股票": [],
-   "條件數": 1,
-   "紅旗": [
-    "沒有任何「如果…就…」條件，說錯了無法驗證"
+   "股票": [
+    {
+     "代號": "2330",
+     "名稱": "台積電",
+     "看法": "中立",
+     "原文看法": "中立",
+     "理由": "與雲端大廠有固定的產能合作，AI晶片戰局擴大下代工多點開花，但本益比與供應鏈分法面臨挑戰。"
+    }
    ],
-   "標題": "現場直擊》AI泡沫化來了？騰雲董座曝閉源模型很危險 @vlmoney／高利率下誰最穩？高股息、金融股成焦點？#投資聊一SHOT #呂政道 #緯來 #shorts 2026.12.16 @vlmoney",
-   "影片": "https://www.youtube.com/watch?v=zCuuULxWtxU https://www.youtube.com/watch?v=QUMPbhjby3Q",
+   "條件數": 10,
+   "紅旗": [
+    "保證獲利的用語",
+    "沒有任何「如果…就…」條件，說錯了無法驗證",
+    "沒有給任何價位或停損"
+   ],
+   "標題": "現場直擊》AI泡沫化來了？騰雲董座曝閉源模型很危險 @vlmoney／高利率下誰最穩？高股息、金融股成焦點？#投資聊一SHOT #呂政道 #緯來 #shorts 2026.12.16 @vlmoney／台股還沒跌完？朱岳中揭露進場關鍵！｜投資聊一SHOT ft.#朱岳中 #鄭凱安 20261216完整版 @vlmoney",
+   "影片": "https://www.youtube.com/watch?v=zCuuULxWtxU https://www.youtube.com/watch?v=QUMPbhjby3Q https://www.youtube.com/watch?v=WrPtxcwGvSw",
    "來源": "自動收件",
    "字彙檢核": [
     "騰雲董座→騰雲董事長（口語化專有名詞）；T-Store→T-Store（正確）；T-Space→T-Space（正確）；SaaS→SaaS（正確）；Era→Era（正確）。"
