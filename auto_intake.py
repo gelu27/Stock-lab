@@ -24,6 +24,7 @@ import engine
 
 台北 = dt.timezone(dt.timedelta(hours=8))
 倉庫 = os.environ.get("GITHUB_REPOSITORY", "gelu27/Stock-lab")
+失敗上限 = 3          # 同一支影片累計失敗幾次就不再自動重試（改由 LINE 新片提醒＋手動貼 Gemini）
 影片時限秒 = 30 * 60   # 超過這個時間就不再開始新的影片，剩下的下次再做（workflow 上限 45 分鐘）
 影片逾時秒 = 600       # 長片 Gemini 要 3～5 分鐘才回；11 月只等 240 秒，常常白白逾時
 影片取樣fps = 0.2      # 畫面每 5 秒取一格（聲音全收），81 分鐘直播約 19 萬 token，不會超過每分鐘上限
@@ -63,12 +64,28 @@ def _通知(文字, 類別="自動收件"):
         print("LINE 通知失敗：", repr(e))
 
 
+def _上限通知一次(上限, 流程):
+    """達上限的 LINE 通知每天只發一次（12/16 排程＋接續執行一天發了 4 則）。"""
+    今 = dt.datetime.now(台北).strftime("%Y-%m-%d")
+    try:
+        import notify
+        狀態, sha = notify.讀設定("alert_state.json")
+        if 狀態.get("Gemini上限") == 今:
+            print("今天已通知過上限，不重複推播")
+            return
+        _通知(f"⚠️ 自動收件（{流程}）略過：今天 Gemini 呼叫已達上限 {上限} 次。今天剩下的影片明天再做。")
+        狀態["Gemini上限"] = 今
+        notify.寫設定("alert_state.json", 狀態, sha)
+    except Exception as e:
+        print("上限通知記錄失敗：", repr(e))
+
+
 def _額度夠(設, 流程):
     上限 = int(os.environ.get("AI_DAILY_CAP") or 80)
     用了 = engine.AI今日呼叫數(設)
     if 用了 >= 上限:
         print(f"今天 Gemini 已呼叫 {用了} 次，達上限 {上限}，{流程}略過")
-        _通知(f"⚠️ 自動收件（{流程}）略過：今天 Gemini 呼叫已達上限 {上限} 次。")
+        _上限通知一次(上限, 流程)
         return False
     return True
 
@@ -505,6 +522,11 @@ def 收影片(設):
         return 0, 0
     表, 已看影片, 已看檔 = _已看(設)
     待 = 影片清單(設, 已看影片, 略過已整理=True)   # 雲端資料夾已經有人工整理的就不再做
+    失敗表 = 表.setdefault("失敗次數", {})
+    放棄 = [v for v in 待 if 失敗表.get(v[0], 0) >= 失敗上限]
+    if 放棄:
+        print(f"{len(放棄)} 支影片已累計失敗 {失敗上限} 次以上（私人／會員／無可用格式等），不再重試：" + "、".join(v[0] for v in 放棄))
+    待 = [v for v in 待 if 失敗表.get(v[0], 0) < 失敗上限]
     待.sort(key=lambda v: 發布排序.get(v[0], v[3]))   # 舊的先做
     待, 同集 = 同集只留一版(待)
     if 同集:
@@ -619,6 +641,13 @@ def 收影片(設):
             if len(組) > 1 and "額度" not in str(e):   # 打包整批失敗（例如太長）：拆成一支一次
                 工作 = [[項] for 項 in 組] + 工作
                 continue
+            永久 = any(k in str(e) for k in ("cannot be processed", "does not have permission", "no supported video format"))
+            for 項 in 組:   # 記失敗次數：Gemini 說影片無法處理／沒權限就一次放棄，其餘累計 3 次放棄，避免每輪都白燒呼叫次數
+                失敗表[項[0]] = 失敗表.get(項[0], 0) + (失敗上限 if 永久 else 1)
+            try:
+                engine.儲存設定檔(設, "intake_seen.json", 表, "自動收件：記錄影片失敗次數")
+            except Exception as e2:
+                print("記錄失敗次數失敗：", repr(e2))
             失敗 += len(組)
             待人工 += [f"{t[:30]} {u}" for _, u, t, _ in 組]
             if "額度" in str(e):   # 金鑰都用完，後面的影片只會一樣失敗，直接列給人工處理
