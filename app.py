@@ -1136,33 +1136,38 @@ with d.popover(":material/menu_book: 名詞"):
             continue
         if not 找 or 找.lower() in 詞.lower() or 找 in 說明:
             st.markdown(f"**{詞}**　{說明}")
-with b.popover(":material/sync: 更新"):
-    st.markdown("**重新載入**：資料庫已經更新、但網站顯示的還是舊資料時按。")
-    if st.button("🔄 重新載入網站資料", key="重新載入"):
-        try:
-            _有密碼 = bool(st.secrets.get("password"))
-        except Exception:
-            _有密碼 = False
-        if _有密碼 and not st.session_state.get("已解鎖"):  # 清全站暫存會讓所有訪客都重等約 20 秒，只給站長按
-            st.warning("重新載入會清掉全站暫存，請先到「02 / 我的股票」輸入密碼解鎖。")
-        else:
-            載入.clear()
-            st.cache_data.clear()
-            for k in ("自選股", "到價提醒", "交易日記", "研究筆記"):
-                st.session_state.pop(k, None)
-            engine.釋放記憶體()
-            st.rerun()
-    st.markdown("**重新執行更新**：請 GitHub 立刻再抓一次交易所資料（約 5～15 分鐘），完成後再按上面的重新載入。")
-    if st.button("⚡ 重新執行資料更新", key="觸發更新"):
-        try:
-            秘密 = dict(st.secrets)
-        except Exception:
-            秘密 = {}
-        if 秘密.get("password") and not st.session_state.get("已解鎖"):
-            st.warning("請先到「02 / 我的股票」輸入密碼解鎖。")
-        else:
-            成功, 說明 = engine.觸發更新(秘密)
-            (st.success if 成功 else st.error)(說明)
+try:
+    _設了密碼 = bool(st.secrets.get("password"))
+except Exception:
+    _設了密碼 = False
+if (not _設了密碼) or st.session_state.get("已解鎖"):   # 更新／重新載入是寫入動作：沒登入看不到按鈕
+    with b.popover(":material/sync: 更新"):
+        st.markdown("**重新載入**：資料庫已經更新、但網站顯示的還是舊資料時按。")
+        if st.button("🔄 重新載入網站資料", key="重新載入"):
+            try:
+                _有密碼 = bool(st.secrets.get("password"))
+            except Exception:
+                _有密碼 = False
+            if _有密碼 and not st.session_state.get("已解鎖"):  # 清全站暫存會讓所有訪客都重等約 20 秒，只給站長按
+                st.warning("重新載入會清掉全站暫存，請先到「02 / 我的股票」輸入密碼解鎖。")
+            else:
+                載入.clear()
+                st.cache_data.clear()
+                for k in ("自選股", "到價提醒", "交易日記", "研究筆記"):
+                    st.session_state.pop(k, None)
+                engine.釋放記憶體()
+                st.rerun()
+        st.markdown("**重新執行更新**：請 GitHub 立刻再抓一次交易所資料（約 5～15 分鐘），完成後再按上面的重新載入。")
+        if st.button("⚡ 重新執行資料更新", key="觸發更新"):
+            try:
+                秘密 = dict(st.secrets)
+            except Exception:
+                秘密 = {}
+            if 秘密.get("password") and not st.session_state.get("已解鎖"):
+                st.warning("請先到「02 / 我的股票」輸入密碼解鎖。")
+            else:
+                成功, 說明 = engine.觸發更新(秘密)
+                (st.success if 成功 else st.error)(說明)
 
 
 @st.cache_data(ttl=3600, show_spinner=False, max_entries=1)
@@ -1754,7 +1759,7 @@ def 底部選單():
                 f'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">{_圖示路徑[碼]}</svg>'
                 f'<span>{字}</span></a>')
     格 = "".join(格子(碼, 字) for 碼, 字 in 名.items() if 碼 in _圖示路徑)
-    其他 = [碼 for 碼 in _圖示路徑 if 碼 not in 名]
+    其他 = [碼 for 碼 in _圖示路徑 if 碼 not in 名 and (碼 != "09" or _顯示統計頁())]
     更多亮 = " on" if any(頁面.startswith(碼) for 碼 in 其他) else ""
     # 「更多」：點一下往上展開其他頁面（月營收、主動 ETF、評分、回測、統計），不用 JavaScript
     更多 = (f'<details class="more{更多亮}"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" '
@@ -1793,7 +1798,7 @@ def _回足跡():
 
 _足跡 = [x for x in st.session_state.get("_足跡", []) if x != _目前位置()] + [_目前位置()]
 st.session_state["_足跡"] = _足跡[-8:]
-_回去 = [x for x in reversed(_足跡[:-1]) if 頁面 != 頁面們[2] or x.startswith("📄")][:5]
+_回去 = [x for x in reversed(_足跡[:-1]) if (頁面 != 頁面們[2] or x.startswith("📄")) and ("09 使用統計" not in x or _顯示統計頁())][:5]
 if _回去:
     with st.container(key="trail"):
         st.pills("剛剛去過", [f"↩ {x}" for x in _回去], key="足跡", on_change=_回足跡, label_visibility="collapsed")
@@ -1822,8 +1827,25 @@ def 加代號(資料, 參數):
     return 表
 
 
+try:
+    from pandas.io.formats.style_render import _default_formatter as _預設格式器
+except Exception:  # pandas 內部改名時，Styler 照舊原樣放行
+    _預設格式器 = None
+
+
 def 整理表格數字(資料):
     """沒套格式的表格：浮點數四捨五入（避免 57.400001525878906）、字串 nan 換成「—」。Styler 已自己設格式，原樣放行。"""
+    if isinstance(資料, Styler):   # Styler 只對有指定格式的欄位格式化，其餘浮點欄補 2 位小數、缺值「—」，避免 79.69999694824219
+        try:
+            表 = 資料.data
+            for j, 欄 in enumerate(表.columns):
+                預設 = getattr(資料._display_funcs[(0, j)], "func", None) is _預設格式器 if len(表) else False
+                if 預設 and pd.api.types.is_float_dtype(表[欄]):
+                    大 = 表[欄].abs().max()
+                    資料 = 資料.format(precision=2 if pd.isna(大) or 大 >= 0.1 else 4, na_rep="—", subset=[欄])
+        except Exception:
+            pass
+        return 資料
     if not isinstance(資料, pd.DataFrame) or not len(資料.columns):
         return 資料
     try:
@@ -2778,10 +2800,14 @@ def 新鮮度表(版本鍵):
 
 
 _鮮 = 新鮮度表(_版本)
-_落後表 = _鮮[~_鮮["狀態"].str.startswith("✅")]
+_落後表 = _鮮[_鮮["狀態"].str.startswith("⚠️")]   # 超過允許範圍
+_晚一日表 = _鮮[_鮮["狀態"].str.startswith("🟡")]   # 比股價晚一個交易日，但在允許範圍內
 _落後 = len(_落後表)
-_落後名 = "、".join(_落後表["資料"].astype(str).tolist()[:4]) + ("…" if _落後 > 4 else "")
-with st.expander(f"🩺 資料新鮮度：{'全部正常' if not _落後 else f'{_落後} 項落後（{_落後名}）'}", expanded=bool(_落後)):
+_落後名 = "、".join(_落後表["資料"].astype(str).tolist())
+_晚名 = "、".join(_晚一日表["資料"].astype(str).tolist())
+_鮮標題 = ("全部最新" if not _落後 and not len(_晚一日表) else
+          "；".join(([f"{_落後} 項落後（{_落後名}）"] if _落後 else []) + ([f"{len(_晚一日表)} 項晚一個交易日（{_晚名}）"] if len(_晚一日表) else [])))
+with st.expander(f"🩺 資料新鮮度：{_鮮標題}", expanded=bool(_落後)):
     表格(_鮮, hide_index=True, width="stretch")
     st.caption("每日資料跟最新交易日比；月營收、內部人、季報看距離該期結束多久。休市日不算落後。")
 

@@ -4162,7 +4162,8 @@ def 資料新鮮度():
             正常, 說 = 差 <= 容許, f"已 {差} 天沒更新"
         顯示 = f"{最新:%Y/%m}" if 方式 == "期末" and 頻率 != "每季" else (
             f"{最新.year} Q{最新.quarter}" if 頻率 == "每季" else f"{最新:%Y/%m/%d}")
-        結果.append({"資料": 名稱, "最新": 顯示, "更新頻率": 頻率, "狀態": "✅ 正常" if 正常 else f"⚠️ {說}"})
+        狀態 = f"⚠️ {說}" if not 正常 else ("🟡 前一交易日（允許範圍內）" if 方式 == "交易日" and 落後 >= 1 else "✅ 正常")
+        結果.append({"資料": 名稱, "最新": 顯示, "更新頻率": 頻率, "狀態": 狀態})
     return pd.DataFrame(結果)
 
 
@@ -4544,7 +4545,7 @@ def 大盤摘要(指標, 加權, 國際=None, 期貨=None, 設定=None):
     if 加權 is not None and len(加權):
         r = 加權.iloc[-1]
         行.append(f"加權指數 {r['close']:,.0f}，漲跌 {r['change']:+,.0f} 點（{r['change'] / (r['close'] - r['change']) * 100:+.2f}%）")
-    股 = 今日[今日["代號"].str.fullmatch(r"\d{4}")]
+    股 = 今日[今日["代號"].astype(str).str.fullmatch(r"[1-9]\d{3}") & (今日["收盤"] > 0)]   # 同 app.漲跌家數() 口徑
     行.append(f"上漲 {(股['漲跌'] > 0).sum()} 家、下跌 {(股['漲跌'] < 0).sum()} 家，成交 {今日['成交值億'].sum():,.0f} 億")
     權 = None
     try:
@@ -6929,6 +6930,11 @@ def 解析影片整理(文字, 名稱表=None):
     return _整理影片(文字, 頻道, 日, 股票)
 
 
+def 有文字名稱(名):
+    """股票名稱至少要有一個中文字或英文字母；純數字、時間軸（44-15:13）不是股名。"""
+    return bool(re.search(r"[A-Za-z\u4e00-\u9fff]", str(名 or "")))
+
+
 def _解析一行(行, 名稱表):
     """一行「代號 名稱（括號）：看法。理由：…」拆成一筆；沒有代號時用名稱表找。"""
     m = re.match(r"(?:\d+\.\s*)?(?:(\d{4,6}[A-Z]?)\s*)?([^：:（(]{1,20}?)\s*(?:[（(]([^）)]*)[）)])?\s*[：:]\s*(.+)", 行)
@@ -6939,6 +6945,8 @@ def _解析一行(行, 名稱表):
         找 = re.search(r"(?<!\d)(\d{4,6}[A-Z]?)(?!\d)", 括)
         代 = 找.group(1) if 找 else None
     名 = 名.strip()
+    if not 有文字名稱(名):   # 影片章節時間軸「11. 44-15:13 …」會被當成「名稱＝11」
+        return []
     if not 代 and re.fullmatch(r"[A-Z]{1,5}", 括 or ""):
         代 = 括
     if not 代:
@@ -6976,9 +6984,13 @@ def 拆開多支影片(文字):
 
 def 讀取網紅說法(設定):
     try:
-        return (讀取設定檔(設定, "influencer_notes.json") or {}).get("影片", [])
+        影片們 = (讀取設定檔(設定, "influencer_notes.json") or {}).get("影片", [])
     except Exception:
         return []
+    for v in 影片們:   # 舊資料裡「名稱＝11」這種章節序號被誤收成股票的列，讀取時濾掉（原檔不動）
+        if v.get("股票"):
+            v["股票"] = [x for x in v["股票"] if x.get("代號") or 有文字名稱(x.get("名稱"))]
+    return 影片們
 
 
 def 儲存網紅說法(設定, 影片們):
@@ -10455,7 +10467,7 @@ def 報紙點名股(標題, 名稱對照):
         名 = str(名)
         if len(代) != 4 or not 代.isdigit():
             continue
-        有代號 = re.search(rf"(?<!西元)(?<!民國)(?<!\d){代}(?!\d)(?!\s*年)", 標題) is not None
+        有代號 = re.search(rf"(?<![西元民國\d\u4e00-\u9fffA-Za-z]){代}(?!\d)(?!\s*(?:年|營收|展望|投資|財測|EPS|獲利|目標|股利|預估|預測))", 標題) is not None
         有名稱 = len(名) >= 2 and 名 not in 報紙不當股名 and 名 in 標題 and not any(名 in x for x in 已用)
         if 有代號 or 有名稱:
             找到.append(代)
