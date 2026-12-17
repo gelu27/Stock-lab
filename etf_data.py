@@ -400,6 +400,14 @@ def 第二彙整(代號, 今天):
         抓取 = dt.datetime.fromisoformat(str(v.get("fetched_at"))).astimezone(台北時區)
         # 下午 3 點前抓的是前一個交易日的持股，之後抓的可能是當天的；保守取前一個交易日
         資料日 = 前一交易日(抓取.date() + dt.timedelta(days=1)) if 抓取.hour >= 18 else 前一交易日(抓取.date())
+        # 快照自己標的資料日（as_of_date）若比推算的早，就以它為準：12/10 起 00400A 的上游資料停在 12/10，
+        # 但每天仍被重新存檔，之前被誤標成 12/11、12/14 的新資料（內容其實和 12/10 一模一樣）
+        try:
+            標示 = dt.date.fromisoformat(str(v.get("as_of_date")))
+            if 標示 < 資料日:
+                資料日 = 標示
+        except ValueError:
+            pass
         持股 = 整理持股([(x.get("stock_code"), x.get("stock_name"), 數字(x.get("shares")), 數字(x.get("weight_pct")))
                        for x in v.get("holdings") or [] if not x.get("is_placeholder")])
         return 資料日, 持股, {}
