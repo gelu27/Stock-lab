@@ -39,6 +39,7 @@ import macro
 import momentum
 import beginner
 import ai_debate
+import daily_extras
 import feedback
 import glance
 import lab1118
@@ -83,6 +84,8 @@ if _已改(beginner):
     importlib.reload(beginner)  # 新手白話：名詞小卡、白話燈號
 if _已改(ai_debate):
     importlib.reload(ai_debate)  # AI 多空辯論、數字查核
+if _已改(daily_extras):
+    importlib.reload(daily_extras)  # 個股頁「報告 vs 公司說法」
 if _已改(lab1118):
     importlib.reload(lab1118)  # 國安跟買驗證等 11/18 研究函式
 if _已改(macro):
