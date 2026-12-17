@@ -1582,6 +1582,15 @@ def 大盤解讀(模式):
             摘要 = f"{摘要}\n\n{庫存自選事件文字()}"
         except Exception as e:
             print("庫存自選事件失敗：", repr(e))
+        try:  # 12/17：今日／明日事件、美股重點數字（同一則 LINE 附上，不多花額度）
+            import daily_extras
+            事件LINE, 美股LINE = daily_extras.今明事件文字(), daily_extras.美股重點文字()
+            if 美股LINE:
+                摘要 = f"{摘要}\n\n{美股LINE}（下面「昨晚」段的數字以這裡為準）"
+            if 事件LINE:
+                摘要 = f"{摘要}\n\n今天與明天的事件（晨報「今天要看什麼」只能用這裡與庫存自選股的事件）：\n{事件LINE}"
+        except Exception as e:
+            print("今明事件／美股重點失敗：", repr(e))
     print(摘要)
     內容, 模型 = engine.AI大盤解讀(摘要, 模式, 設定)
     try:
@@ -1593,6 +1602,15 @@ def 大盤解讀(模式):
     except Exception as e:
         print("存檔失敗：", repr(e))
     文字 = 解讀排版(engine.拆解解讀條件(內容)[0])
+    if 模式 == "盤前":
+        try:
+            import daily_extras
+            額外 = "\n\n".join(x for x in (daily_extras.今明事件文字(), daily_extras.美股重點文字()) if x)
+        except Exception as e:
+            print("今明事件／美股重點排版失敗：", repr(e))
+            額外 = ""
+        if 額外:
+            文字 = f"{文字}\n\n━━━━━━━━━━\n{額外}"
     try:
         報紙LINE = engine.報紙重點LINE(engine.報紙重點(), 筆數=10) if 報紙 else ""
     except Exception as e:
