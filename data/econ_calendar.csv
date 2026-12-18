@@ -140,6 +140,8 @@ date,time,country,title,impact,forecast,previous,actual
 2026-12-17,21:15,EUR,Monetary Policy Statement,High,,,
 2026-12-17,21:30,USD,Philly Fed Manufacturing Index,Medium,12.3,6.3,
 2026-12-17,21:45,EUR,ECB Press Conference,High,,,
+2026-12-18,10:53,JPY,BOJ Policy Rate,High,<1.50%,<1.25%,
+2026-12-18,10:53,JPY,Monetary Policy Statement,High,,,
 2026-12-18,11:30,JPY,BOJ Policy Rate,High,<1.50%,<1.25%,
 2026-12-18,11:30,JPY,Monetary Policy Statement,High,,,
 2026-12-18,14:30,JPY,BOJ Press Conference,High,,,
