@@ -48,6 +48,7 @@ import lab1126
 import lab1126m
 import lab1129
 import lab1129b
+import synthesis_tools
 
 @st.cache_resource
 def _模組時間():
@@ -106,6 +107,8 @@ if _已改(lab1129):
     importlib.reload(lab1129)  # 11/27 網紅摘要建議（換手防守價、紅吞黑、資安蹺蹺板、事件日曆）
 if _已改(lab1126):
     importlib.reload(lab1126)  # 11/26 網紅摘要建議（止賣補燈、前低守住、大反彈日）
+if _已改(synthesis_tools):
+    importlib.reload(synthesis_tools)  # 2027/01/02 網紅綜合報告六項（條件追蹤、扣抵價位、爆量防守、子族群、說法事件、EPS 偏離）
 
 _圖示 = Path(__file__).parent / "static" / "icon-192.png"
 st.set_page_config(page_title="台股觀測站", page_icon=str(_圖示) if _圖示.exists() else "◢", layout="wide")
@@ -2403,6 +2406,52 @@ def 跌破站回條(項們):
             f'<span class="{"dn" if 動 == "跌破" else "up"}">{"⚠️" if 動 == "跌破" else "✅"} 今天{動}{名}'
             f'{"" if 價 is None or "共振區" in 名 else f" {價:,.2f}"}</span>'
             for 動, 名, 價 in 項們) + "</div>", unsafe_allow_html=True)
+
+
+def 扣抵卡(K, 名稱):
+    """扣抵關鍵價位卡：5／10／20／60／120／240 日線各自明天要被扣掉的收盤（扣抵價）。
+    明天收盤高於扣抵價，那條均線就往上彎；接下來幾天扣抵價都比現價高（扣高）＝均線不容易翻揚。K 要有 date、close。"""
+    表 = synthesis_tools.扣抵價位(K[["date", "close"]])
+    if 表.empty:
+        return
+    位 = 0 if float(K["close"].iloc[-1]) > 1000 else 2
+    st.markdown(f"**扣抵關鍵價位：{名稱}**")
+    st.caption(synthesis_tools.扣抵摘要(表, 名稱))
+    欄 = {c: st.column_config.NumberColumn(format=f"%,.{位}f") for c in 表.columns if c.startswith("扣抵價") or c == "均價"}
+    欄["現價距扣抵%"] = st.column_config.NumberColumn(format="%+.1f", help="現價比明天要被扣掉的那天收盤高（低）幾 %")
+    欄["判讀"] = st.column_config.TextColumn(width="large")
+    表格(表.drop(columns=["天數"]), hide_index=True, width="stretch", column_config=欄, height=min(38 + 35 * len(表), 300))
+    st.caption("扣抵價＝均線明天要拿掉的那一天的收盤；T+1、T+2、T+3 是接下來三天各自要扣的價位。"
+               "收盤站上扣抵價，均線當天就會上彎；扣高天數＝三天裡有幾天扣抵價比現價高。"
+               "這是均線怎麼算出來的算術，不是漲跌預測。")
+
+
+def 讀爆量回測():
+    f = engine.資料夾 / "spike_defense_backtest.json"
+    try:
+        return json.loads(f.read_text("utf-8")) if f.exists() else None
+    except Exception:
+        return None
+
+
+def 爆量防守卡(K, 名稱, 回看=60):
+    """爆量長紅（量 ≥ 前 20 日均量 2 倍、收紅、漲 2% 以上）的防守價（那天最低價）追蹤：守住中、已失守。K 要有 date、open、high、low、close、volume。"""
+    表 = synthesis_tools.爆量防守追蹤(K, 回看=回看)
+    with st.expander(f"🛡️ 爆量長紅防守價追蹤：{名稱}（近 {回看} 個交易日 {len(表)} 次）", expanded=bool(len(表) and (表["狀態"] == "已失守").any())):
+        if 表.empty:
+            st.caption("近期沒有爆量長紅的 K 棒（量 ≥ 前 20 日均量 2 倍、收紅、漲幅 2% 以上）。")
+        else:
+            顯 = 表.assign(狀態=表["狀態"].map({"守住中": "🟢 守住中", "已失守": "🔴 已失守", "剛爆量": "🟡 剛爆量"}))
+            位 = 0 if float(K["close"].iloc[-1]) > 1000 else 2
+            表格(顯.sort_values("爆量日", ascending=False), hide_index=True, width="stretch",
+                 column_config={"爆量日": st.column_config.DateColumn(format="MM/DD"), "失守日": st.column_config.DateColumn(format="MM/DD"),
+                                "漲幅%": st.column_config.NumberColumn(format="%+.1f"), "距防守%": st.column_config.NumberColumn(format="%+.1f"),
+                                "量倍": st.column_config.NumberColumn(format="%.1f"), "收盤": st.column_config.NumberColumn(format=f"%,.{位}f"),
+                                "防守價": st.column_config.NumberColumn(format=f"%,.{位}f"), "現價": st.column_config.NumberColumn(format=f"%,.{位}f")})
+        回 = 讀爆量回測()
+        st.caption("防守價＝爆量那天的最低價，之後收盤跌破就算失守（套牢盤沒守住）。"
+                   + (f"回測（{回['樣本'][:7]} 起）：{回['結論']}" if 回 else "")
+                   + "僅供研究參考。")
 
 
 價位色 = {"回檔": "#FFC24B", "缺口": "#FF8A3D", "前高低": "#BDBDBD", "整數": "#555555", "分價量": "#8F7CFF"}

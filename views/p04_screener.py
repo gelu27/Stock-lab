@@ -191,6 +191,10 @@ def 網紅說法總覽():
     價們 = {c: 個股價格(c) for c in 代們}
     網紅熱度區(影片們)
     網紅條件區(影片們, 價們)
+    with 區塊防護("網紅:條件追蹤"):
+        網紅條件追蹤區(影片們, 價們)
+    with 區塊防護("網紅:EPS 偏離"):
+        網紅EPS偏離區(影片們)
     漲跌停查核區(影片們)
     代號名稱區(影片們)
     價位量級區(影片們)
@@ -275,6 +279,71 @@ def 網紅條件區(影片們, 價們):
          column_config={"影片日": st.column_config.DateColumn(format="MM/DD")})
     st.caption(f"{len(清單)} 個條件裡有 {len(列們)} 個網站能自動判斷，只看條件的前半段（例如「站回 20 週線」）現在是不是真的。"
                "條件成立不代表後半段（就會漲）一定發生。")
+
+
+def 網紅條件追蹤區(影片們, 價們):
+    """影片說「如果站上／守住／跌破 N」，影片日之後真的發生了嗎（只看條件前半段的價位與均線，之後每天自動更新）。"""
+    名表 = dict(zip(今日["名稱"], 今日["代號"]))
+    清單 = engine.網紅條件清單(影片們, 天數=45, 名表=名表)
+    K加 = 指數K線("TAIEX", _版本)
+
+    def 取K(代):
+        if 代 == "TAIEX":
+            return K加
+        p = 價們.get(代) if 代 in 價們 else 個股價格(代)
+        return p[["date", "收盤"]].rename(columns={"收盤": "close"}) if p is not None else None
+    表 = synthesis_tools.條件追蹤表(清單, 取K)
+    段落("TRACK // 說法自動對答案：影片說的條件，之後發生了嗎（近 45 天影片）")
+    if 表.empty:
+        st.caption("近 45 天的條件裡，沒有網站看得懂的價位或均線條件。")
+        return
+    圖示 = {"已發生": "✅ 已發生", "守住中": "🟢 守住中", "失守": "❌ 失守", "尚未發生": "⏳ 尚未發生", "逾期未發生": "⌛ 逾期沒發生"}
+    彙 = synthesis_tools.條件追蹤彙總(表)
+    成 = int(彙["成真"].sum())
+    落 = int(彙["落空"].sum())
+    卡片格([卡片("看得懂的條件", f"{len(表)}", "站上／守住／跌破 價位或均線", 綠), 卡片("成真", f"{成}", "站上已發生＋守住中", 綠),
+          卡片("落空", f"{落}", "守不住＋逾期沒站上", 綠), 卡片("還在等", f"{len(表) - 成 - 落}", "含跌破類與未到期", 綠)])
+    只 = st.segmented_control("看哪些", ["全部", "成真", "落空", "還在等"], default="全部", key="條件追蹤篩") or "全部"
+    顯 = 表.copy()
+    成真 = ((顯["類型"] == "站上") & (顯["狀態"] == "已發生")) | ((顯["類型"] == "守住") & (顯["狀態"] == "守住中"))
+    落空 = ((顯["類型"] == "站上") & (顯["狀態"] == "逾期未發生")) | ((顯["類型"] == "守住") & (顯["狀態"] == "失守"))
+    顯 = 顯[成真] if 只 == "成真" else 顯[落空] if 只 == "落空" else 顯[~成真 & ~落空] if 只 == "還在等" else 顯
+    表格(顯.assign(狀態=顯["狀態"].map(圖示)).drop(columns=["類型"]).sort_values("影片日", ascending=False), hide_index=True, width="stretch",
+         column_config={"影片日": st.column_config.DateColumn(format="MM/DD"), "條件": st.column_config.TextColumn(width="large"),
+                        "依據": st.column_config.TextColumn(width="large")}, height=min(38 + 35 * len(顯), 460))
+    with st.expander("各頻道成績（站上／守住類）"):
+        表格(彙.reset_index(), hide_index=True, width="stretch", column_config={"成真率%": st.column_config.NumberColumn(format="%.0f")})
+    st.caption("只判斷條件的前半段（例如「守住月線」「站上 42,000」），用影片日「之後」的收盤檢查，不含影片當天；後半段（就會漲）不判斷。"
+               "站上類：之後有收盤站上算成真，超過 30 天都沒站上算落空；守住類：之後收盤都沒跌破算守住中，跌破算失守；"
+               "跌破類只記錄有沒有發生，不算對錯。「沒有…」的否定句與只講「個股」的泛稱句不判斷。週線以 5 日、月線 20 日、季線 60 日計。"
+               "守住中還沒到期，之後仍可能失守。")
+
+
+def 網紅EPS偏離區(影片們):
+    """影片理由裡說的預估 EPS，對照網站的預估共識（A、B、Yahoo 三源中位數）。"""
+    預估, 資料日 = engine.讀取預估EPS()
+    if 預估 is None:
+        return
+    t = synthesis_tools.EPS偏離(影片們, 預估, 天數=45, 名稱表=dict(zip(今日["代號"], 今日["名稱"])))
+    段落(f"EPS // 影片說的預估 EPS 對共識（共識資料日 {資料日:%m/%d}，近 45 天影片）")
+    if t.empty:
+        st.caption("近 45 天影片裡，沒有抓到「全年／明年 EPS 估 N 元」這類說法，或這些股票沒有共識資料。")
+        return
+    計 = t["判讀"].value_counts()
+    卡片格([卡片(k, f"{int(計.get(k, 0))}", "則", 綠) for k in ("接近共識", "偏樂觀", "偏悲觀", "差距極大")])
+    只 = st.segmented_control("看哪些", ["全部", "偏樂觀", "偏悲觀", "差距極大"], default="全部", key="EPS偏離篩") or "全部"
+    顯 = t if 只 == "全部" else t[t["判讀"] == 只]
+    表格(顯.drop(columns=["來源數"]).sort_values("影片日", ascending=False), hide_index=True, width="stretch",
+         column_config={"影片日": st.column_config.DateColumn(format="MM/DD"), "年度": st.column_config.NumberColumn(format="%d"),
+                        "共識EPS": st.column_config.NumberColumn(format="%.2f"), "偏離%": st.column_config.NumberColumn(format="%+.0f"),
+                        "共識分歧%": st.column_config.NumberColumn(format="%.0f", help="A、B、Yahoo 三個來源最高減最低，占共識的比例；超過 30% 表示共識本身不可靠"),
+                        "原文": st.column_config.TextColumn(width="large")}, height=min(38 + 35 * len(顯), 460))
+    站 = t[t["判讀"].isin(["偏樂觀", "偏悲觀", "差距極大"])]
+    st.caption("偏離＝（影片說的 − 共識）÷｜共識｜，超過 ±15% 標偏樂觀／偏悲觀；說的是區間（37～40）而共識落在區間內算接近。"
+               "超過 ±60% 標「差距極大」，多半是口徑不同（單季、累計、稅前）或字幕位數聽錯，先回原影片確認，不要直接當成樂觀或悲觀。"
+               "只收有講年度（全年、今年、明年、2027）的預估，前三季、單季、假設句（若 EPS 達…）不收；"
+               "共識是網站匯入的法人預估與 Yahoo 分析師的中位數，不等於真實 EPS。"
+               + (f"近 45 天共 {len(t)} 則，{len(站)} 則不在共識附近。" if len(t) else ""))
 
 
 def 漲跌停查核區(影片們):
@@ -850,6 +919,35 @@ def 投信作帳區():
                "股本用「發行股數 × 10 元」估算。投信買超不等於會漲（第 3 季 ETF 申購也會造成被動買超），僅供研究參考，不構成投資建議。")
 
 
+@st.cache_data(ttl=6 * 3600, show_spinner="整理爆量長紅防守價…")
+def 爆量防守資料(版本鍵):
+    return synthesis_tools.爆量防守全市場(指標, 回看=20, 倍數=2.0, 最小漲幅=3.0)
+
+
+def 全市場爆量防守區():
+    """近 20 個交易日出現爆量長紅（量 ≥ 前 20 日均量 2 倍、收紅、漲 3% 以上）的股票，爆量那天最低價（防守價）現在守住還是失守。"""
+    st.markdown("**④ 爆量長紅防守價追蹤**（近 20 個交易日）")
+    t = 爆量防守資料(_版本)
+    if t.empty:
+        st.caption("近 20 個交易日沒有符合條件的爆量長紅。")
+        return
+    計 = t["狀態"].value_counts()
+    卡片格([卡片("爆量長紅", f"{len(t)}", "次（近 20 個交易日）", 綠), 卡片("守住中", f"{int(計.get('守住中', 0))}", "收盤都在防守價上", 綠),
+          卡片("已失守", f"{int(計.get('已失守', 0))}", "收盤跌破防守價", 綠)])
+    選 = st.segmented_control("看哪些", ["已失守", "守住中", "全部"], default="已失守", key="爆量防守篩") or "已失守"
+    顯 = t if 選 == "全部" else t[t["狀態"] == 選]
+    顯 = 顯.assign(狀態=顯["狀態"].map({"守住中": "🟢 守住中", "已失守": "🔴 已失守", "剛爆量": "🟡 剛爆量"}))
+    表格(顯.sort_values("爆量日", ascending=False).head(150), hide_index=True, width="stretch",
+         column_config={"爆量日": st.column_config.DateColumn(format="MM/DD"), "失守日": st.column_config.DateColumn(format="MM/DD"),
+                        "漲幅%": st.column_config.NumberColumn(format="%+.1f"), "距防守%": st.column_config.NumberColumn(format="%+.1f"),
+                        "量倍": st.column_config.NumberColumn(format="%.1f"), "收盤": st.column_config.NumberColumn(format="%.2f"),
+                        "防守價": st.column_config.NumberColumn(format="%.2f"), "現價": st.column_config.NumberColumn(format="%.2f")})
+    回 = 讀爆量回測()
+    st.caption("爆量長紅：成交量 ≥ 前 20 日均量 2 倍、收紅、漲幅 3% 以上，只看四位數代號且近 20 日均量夠大的股票；防守價＝爆量那天的最低價。"
+               + (f"回測（{回['樣本'][:7]} 起，{回['全部'][0]['筆數'] + 回['全部'][1]['筆數']:,} 次）：{回['結論']}" if 回 else "")
+               + "　個股頁的價位區也有單檔追蹤。")
+
+
 @st.cache_data(ttl=6 * 3600, show_spinner="計算位階與籌碼警示…")
 def 位階警示資料(版本鍵):
     import lab1118
@@ -898,7 +996,9 @@ def 位階與籌碼警示區():
             st.caption("定義：前一個波段低點比之前 120 日高點低 15% 以上，之後 60 天內出現更高的波段低點（左右各 3 天確認）。"
                        "結果：訊號之後的超額報酬跟「所有股票所有日子」差不多（20 日 −1.2% 對 −0.9%，60 日 −3.8% 對 −3.1%），"
                        "沒有比較好。所以底高只能當「先試一小部分」的紀律，不是買進訊號。")
-    st.markdown("**④ 風險標記**（手動整理，來源是券商目標價調整與財經節目說法）")
+    with 區塊防護("警示:爆量防守價"):
+        全市場爆量防守區()
+    st.markdown("**⑤ 風險標記**（手動整理，來源是券商目標價調整與財經節目說法）")
     風 = lab1118.讀風險標記()
     if 風.empty:
         st.caption("目前沒有風險標記。")
