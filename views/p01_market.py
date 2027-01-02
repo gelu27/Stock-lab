@@ -316,6 +316,36 @@ def 國際行情():
         st.info("國際行情暫時抓不到，請稍後再試。")
 
 
+@st.cache_data(ttl=3600, show_spinner=False)
+def 題材子族群資料(版本鍵, 題材):
+    概 = engine.讀取概念()
+    return synthesis_tools.題材子族群(指標, 概.loc[概["concept"] == 題材, "code"].astype(str).tolist())
+
+
+def 題材子族群區():
+    """同一個題材裡，股價走勢相像的分成一群：看是整個題材一起動，還是只有某一群在動。"""
+    概 = engine.讀取概念()
+    大 = 概.groupby("concept")["code"].nunique()
+    可 = 大[大 >= 8].sort_values(ascending=False).index.tolist()
+    if not 可:
+        return
+    with st.expander("🧩 題材子族群：這個題材裡，哪一群在動？"):
+        題 = st.selectbox("題材（成員 8 檔以上才分群）", 可, key="子族群題材")
+        群, 細 = 題材子族群資料(_版本, 題)
+        if 群.empty:
+            st.caption("這個題材有價格資料的成員不到 8 檔，不分群。")
+            return
+        表格(群, hide_index=True, width="stretch",
+             column_config={"5日%": st.column_config.NumberColumn(format="%+.1f"), "20日%": st.column_config.NumberColumn(format="%+.1f"),
+                            "相對題材20日%": st.column_config.NumberColumn(format="%+.1f", help="這群 20 日平均漲幅減整個題材的平均"),
+                            "群內平均相關": st.column_config.NumberColumn(format="%.2f"),
+                            "上漲比例%": st.column_config.NumberColumn(format="%.0f", help="這群 5 日漲幅為正的檔數比例"),
+                            "成員": st.column_config.TextColumn(width="large")})
+        st.caption("分法：成員近 60 個交易日的日報酬兩兩算相關係數，用平均連結法把走勢最像的歸成一群（自動分 2～5 群，大約每群 6 檔），"
+                   "群的名字取成交值最大的那檔。相對題材 20 日％＝這群 20 日平均漲幅減整個題材的平均；"
+                   "群間差距很大代表題材內部在分化（例如龍頭領先、二線沒跟）。分群只看股價走勢，不代表業務相同，也會隨時間改變，僅供研究參考。")
+
+
 def 族群熱力圖():
     段落("SECTOR // 族群熱力圖")
     避風港區()
@@ -335,6 +365,9 @@ def 族群熱力圖():
     with 熱分頁:
         族群樹圖(族群, 個股, 界, 大小)
     族群排行(族群, 期間, 來源)
+    if 分類 == "概念股":
+        with 區塊防護("族群:題材子族群"):
+            題材子族群區()
     族群輪動區(來源)
     連板與流入區(分類)
     if 分類 == "概念股":
@@ -1835,6 +1868,8 @@ def 關鍵價位區():
         if 技術:
             st.markdown("**分析師常用條件**：週線、KD、扣抵值、爆量 K 棒")
             st.markdown(燈號卡(技術), unsafe_allow_html=True)
+    with 區塊防護("價位:扣抵價位卡"):
+        扣抵卡(K, 選)
     止 = engine.止跌三階段(K)
     if 止:
         st.markdown(f"**止跌三階段** {可信度('止跌三階段')}：目前到第 {止['已到']} 階段" + ("，三個都成立 ✅" if 止["已到"] == 3 else ""))
@@ -2410,16 +2445,32 @@ def 情緒區():
             "資料不夠的項目直接不算，不會補 0。80 以上＝極度樂觀、20 以下＝極度悲觀；散戶情緒常是反向指標。")
 
 
+def 加上大事與說法(表, 今天):
+    """行事曆加兩類：手動整理的大事（data/manual_events.csv）、影片提到的日期（自動抓，未經官方確認）。兩類都不寫人名與頻道。"""
+    f = engine.資料夾 / "manual_events.csv"
+    手 = synthesis_tools.手動大事(pd.read_csv(f, dtype=str) if f.exists() else None, 今天, 35)
+    手 = synthesis_tools.去除重複事件(手, 表)
+    合 = pd.concat([表, 手], ignore_index=True) if len(手) else 表
+    try:
+        說 = synthesis_tools.說法事件(網紅說法清單(st.session_state.get("_網紅版本", 0)), 今天, 35, 已有=合)
+    except Exception:
+        說 = 手.iloc[0:0]
+    合 = pd.concat([合, 說], ignore_index=True) if len(說) else 合
+    return 合.sort_values(["日期", "時間"], ignore_index=True)
+
+
 def 行事曆區():
     段落("CALENDAR // 國內外重要行事曆")
     a, b = st.columns([1, 2])
     範圍 = a.segmented_control("範圍", ["本週", "下週", "未來 30 天"], default="本週", key="行事曆範圍",
                              label_visibility="collapsed") or "本週"
-    類別們 = ["經濟數據", "央行會議", "美股財報", "期貨結算", "法說會", "除權息", "月營收", "財報"]
+    類別們 = ["經濟數據", "央行會議", "美股財報", "期貨結算", "法說會", "除權息", "月營收", "財報", "大事", "說法提到"]
     選 = b.pills("類別", 類別們, selection_mode="multi", default=類別們, key="行事曆類別", label_visibility="collapsed")
     今天 = pd.Timestamp(dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).date())
     週一 = 今天 - pd.Timedelta(days=今天.weekday())
     表 = 經濟日程資料(_版本, 35, 7)
+    with 區塊防護("行事曆:大事與說法提到"):
+        表 = 加上大事與說法(表, 今天)
     if 範圍 == "本週":
         表 = 表[(表["日期"] >= 週一) & (表["日期"] < 週一 + pd.Timedelta(days=7))]
     elif 範圍 == "下週":
@@ -2437,7 +2488,9 @@ def 行事曆區():
                  column_config={"說明": st.column_config.TextColumn(width="large")})
     st.caption("時間為台灣時間。國際經濟數據與央行會議來自 ForexFactory（只列美、中、日、歐、英的中高重要性），"
                "美股財報來自 Nasdaq（只列台股供應鏈相關龍頭，「盤後」＝台灣隔天早上公布），法說會與除權息只列市值前 50 大。"
-               "台灣央行理監事會每季一次（3、6、9、12 月），日期請以央行公告為準。")
+               "台灣央行理監事會每季一次（3、6、9、12 月），日期請以央行公告為準。"
+               "「大事」是網站手動整理的事件（data/manual_events.csv），「說法提到」是程式從影片摘要裡抓出有日期的事件句，"
+               "還沒有官方確認，只是提醒你去查。")
     法說反應區()
 
 

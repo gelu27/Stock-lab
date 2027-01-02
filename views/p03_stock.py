@@ -526,6 +526,12 @@ def 個股價位區(代號):
         st.markdown(f'<div class="lamp {燈}" style="margin:6px 0"><div class="t"><i>💸</i>買貴檢查</div>'
                     f'<div class="s">{貴["說明"]}</div></div>', unsafe_allow_html=True)
     年線反彈區(K)
+    _名 = f"{代號} {市場名稱.get(代號, '')}".strip()
+    with 區塊防護("個股:扣抵價位卡"):
+        扣抵卡(K, _名)
+    with 區塊防護("個股:爆量防守價"):
+        if 歷史 is not None and {"open", "high", "low", "收盤", "volume"} <= set(歷史.columns):
+            爆量防守卡(歷史[["date", "open", "high", "low", "收盤", "volume"]].rename(columns={"收盤": "close"}), _名)
     摘要 = 個股價位回測(代號, _版本)
     st.plotly_chart(支撐壓力圖(K, sr, 區們, 120, 420, 摘要=摘要), width="stretch", config={"displayModeBar": False})
     with st.expander("🧪 這檔的價位準不準？（5 年回測）"):

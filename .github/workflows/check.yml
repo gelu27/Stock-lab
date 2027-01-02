@@ -91,3 +91,5 @@ jobs:
         run: python tests/test_dec06.py
       - name: 12/06：預估 EPS 加 Yahoo 共識、AI 免費備援、整月才刪舊資料
         run: pip install -q pytest && python -m pytest -q tests/test_dec06b.py
+      - name: 網紅綜合報告六項（條件追蹤、扣抵價位、爆量防守、題材子族群、說法事件、EPS 共識偏離）
+        run: python tests/test_jan02.py
